@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12011545';
+const BUILD='12011610';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -250,11 +250,11 @@ function towerView() { const L = HALL(); if (!L) return; hidePop(); closeSheets(
   const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight, ky = 110574;
   // whole arc of 26 towers (~420 m wide) + room above for the tallest
   const z = Math.min(16.9, zFit(w < h ? 470 : 560, w, L.lat));
-  map.flyTo({ center: [L.lng, L.lat + 40 / ky], zoom: z, pitch: 58, bearing: 0, offset: [0, h * .22], duration: 2400, essential: true }); }
+  map.flyTo({ center: [L.lng, L.lat + 60 / ky], zoom: z, pitch: 58, bearing: 0, offset: [0, h * .1], duration: 2400, essential: true }); }
 function towerFocus(i, label) { const L = HALL(), t = TWP[i]; if (!L || !t) return; hidePop(); autoTurned = true; twCur = i; twMark();
   const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight, kx = 111320 * Math.cos(L.lat * Math.PI / 180), ky = 110574;
-  const H = 1.2 + t.n * 4.2 + 9, p = 52, need = Math.max(H * Math.sin(p * Math.PI / 180) / (.62 * h), 34 / w);   // metres per css px
-  const z = Math.max(15.2, Math.min(18.4, Math.log2(40075016 * Math.cos(L.lat * Math.PI / 180) / (512 * need))));
+  const H = 1.2 + t.n * 4.2 + 9, p = 52;   // tested on a 375x812 phone: a 30-floor tower fits whole at zoom 17.3
+  const z = Math.max(16.6, Math.min(18.6, 17.3 + Math.log2(136 / H) + Math.log2(Math.min(w, h * .55) / 375) * .5));
   const b = Math.atan2(t.x, -t.z) * 180 / Math.PI;   // look from the hall out to the tower: the name plates face the hall
   map.flyTo({ center: [L.lng + t.x / kx, L.lat - t.z / ky], zoom: z, pitch: p, bearing: b, offset: [0, h * .3], duration: 2200, essential: true });
   toast(label || `🏢 ${t.short} TOWER · ${t.n} floors`); }
