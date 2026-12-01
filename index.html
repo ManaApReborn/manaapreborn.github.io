@@ -43,6 +43,12 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font-fam
 #bar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe-b));display:flex;gap:4px;padding:6px;z-index:5;max-width:calc(100vw - 20px)}
 #bar button{border:0;background:transparent;font:700 11.5px Poppins,sans-serif;color:var(--ink);padding:6px 9px;border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;white-space:nowrap}
 #bar button span{font-size:19px;line-height:1.1}
+#tw{position:absolute;left:0;right:0;bottom:calc(86px + var(--safe-b));display:none;gap:6px;overflow-x:auto;padding:4px 10px 6px;z-index:5;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#tw::-webkit-scrollbar{display:none}
+body.twon #tw{display:flex}body.twon.popon #tw{display:none}
+#tw button{flex:0 0 auto;border:2px solid var(--navy);background:#fff;border-radius:14px;padding:6px 11px;font:800 12.5px Poppins,sans-serif;color:var(--ink);box-shadow:0 2.5px 0 var(--navy);cursor:pointer;white-space:nowrap}
+#tw button b{color:#b07800;margin-left:4px}#tw button.on{background:var(--navy);color:#fff}#tw button.on b{color:#ffd23f}
+#tw button.all{background:#ffd23f}
 #bar button.cta{background:var(--navy);color:#fff;padding:6px 13px}
 #bar button:active{transform:translateY(1px)}
 .sheet{position:absolute;left:50%;transform:translate(-50%,0);bottom:calc(86px + var(--safe-b));width:min(440px,calc(100vw - 24px));max-height:58vh;overflow:auto;padding:14px 16px;z-index:6;display:none}
@@ -101,6 +107,7 @@ body.zstate .town:not(.top){display:none}
   <div class="who" id="popwho"></div>
   <div class="where" id="popwhere"></div>
   <div class="row"><a id="popig" class="p" target="_blank" rel="noopener">Instagram ↗</a><button id="popshare">Link copy 🔗</button></div>
+  <div class="row" id="poptw" style="display:none"><button id="poptwb">🏢 Mee tower floor chudandi</button></div>
 </div>
 <div id="sheetD" class="sheet card"><h3>Districts <button data-close>✕</button></h3><div id="dlist"></div></div>
 <div id="sheetJ" class="sheet card"><h3>Mee illu kavala? 🏠 <button data-close>✕</button></h3>
@@ -118,9 +125,10 @@ body.zstate .town:not(.top){display:none}
   <button id="bRnd"><span>🎲</span>Random</button>
   <button id="bJ" class="cta"><span>＋</span>Mee illu kavala?</button>
 </div>
+<div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12011330';
+const BUILD='12011545';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -210,9 +218,9 @@ function onLoad() {
   });
   // AMARAVATI capital pill (gold on black): the AP Reborn Hall landmark
   (DATA.landmarks || []).forEach(L => { const el = document.createElement('div'); el.className = 'amv'; el.innerHTML = '<b>Amaravati</b><i>C</i>'; el.title = 'Capital · AP Reborn Hall';
-    el.onclick = e => { e.stopPropagation(); map.flyTo({ center: [L.lng, L.lat - .0012], zoom: 17.3, pitch: 60, bearing: 0, duration: 2600 }); };
+    el.onclick = e => { e.stopPropagation(); towerView(); };
     new maplibregl.Marker({ element: el, anchor: 'bottom-right', offset: [-46, -2] }).setLngLat([L.lng, L.lat]).addTo(map); });
-  const zt = () => { const z = map.getZoom(); document.body.classList.toggle('zin', z > 14.3); document.body.classList.toggle('zfar', z < 8.4); document.body.classList.toggle('zstate', z < 7.2); }; map.on('zoom', zt); zt();
+  const zt = () => { const z = map.getZoom(); document.body.classList.toggle('zin', z > 14.3); document.body.classList.toggle('zfar', z < 8.4); document.body.classList.toggle('zstate', z < 7.2); }; map.on('zoom', zt); zt(); map.on('move', twShow); twShow();
 
   map.on('click', 'house-hit', e => { const f = e.features[0]; if (f) select(f.properties.k, false); });
   map.on('mouseenter', 'house-hit', () => map.getCanvas().style.cursor = 'pointer');
@@ -233,6 +241,32 @@ function pillImage() { const c = document.createElement('canvas'); c.width = 48;
   x.fillStyle = '#1a2444'; rr(x, 1, 3, 46, 40, 18); x.fill(); x.fillStyle = '#ffffff'; rr(x, 3.5, 1, 41, 38, 16); x.fill();
   x.lineWidth = 3; x.strokeStyle = '#1a2444'; rr(x, 3.5, 1, 41, 38, 16); x.stroke(); return x.getImageData(0, 0, 48, 44); }
 function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+// ---------- Day 11: tower view (phones could not frame the tall towers) ----------
+// TWP: tower positions in metres from the hall origin (x east, z south), filled by districtTowers()
+const TWP = []; let twCur = -1;
+const HALL = () => (DATA.landmarks || []).find(L => L.slug === 'amaravati-hall');
+const zFit = (metres, px, lat) => Math.log2(40075016 * Math.cos(lat * Math.PI / 180) * px / (512 * metres));
+function towerView() { const L = HALL(); if (!L) return; hidePop(); closeSheets(); autoTurned = true; twCur = -1; twMark();
+  const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight, ky = 110574;
+  // whole arc of 26 towers (~420 m wide) + room above for the tallest
+  const z = Math.min(16.9, zFit(w < h ? 470 : 560, w, L.lat));
+  map.flyTo({ center: [L.lng, L.lat + 40 / ky], zoom: z, pitch: 58, bearing: 0, offset: [0, h * .22], duration: 2400, essential: true }); }
+function towerFocus(i, label) { const L = HALL(), t = TWP[i]; if (!L || !t) return; hidePop(); autoTurned = true; twCur = i; twMark();
+  const c = map.getCanvas(), w = c.clientWidth, h = c.clientHeight, kx = 111320 * Math.cos(L.lat * Math.PI / 180), ky = 110574;
+  const H = 1.2 + t.n * 4.2 + 9, p = 52, need = Math.max(H * Math.sin(p * Math.PI / 180) / (.62 * h), 34 / w);   // metres per css px
+  const z = Math.max(15.2, Math.min(18.4, Math.log2(40075016 * Math.cos(L.lat * Math.PI / 180) / (512 * need))));
+  const b = Math.atan2(t.x, -t.z) * 180 / Math.PI;   // look from the hall out to the tower: the name plates face the hall
+  map.flyTo({ center: [L.lng + t.x / kx, L.lat - t.z / ky], zoom: z, pitch: p, bearing: b, offset: [0, h * .3], duration: 2200, essential: true });
+  toast(label || `🏢 ${t.short} TOWER · ${t.n} floors`); }
+function twFloor(k) { for (const t of TWP) { const f = t.ids.findIndex(x => x.toLowerCase() === k); if (f >= 0) return { t, f: f + 2 }; } return null; }
+function twMark() { document.querySelectorAll('#tw button').forEach(b => b.classList.toggle('on', +b.dataset.i === twCur)); }
+function buildTW() { const el = $('#tw'); if (!el || !TWP.length) return;
+  const order = TWP.map((t, i) => [t, i]).sort((a, b) => b[0].n - a[0].n);
+  el.innerHTML = '<button class="all" data-i="-1">🏙️ Anni towers</button>' + order.map(([t, i], r) => `<button data-i="${i}">${r < 3 ? ['🥇', '🥈', '🥉'][r] + ' ' : ''}${t.short}<b>${t.n}F</b></button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; if (i < 0) towerView(); else towerFocus(i); }; twShow(); }
+function twShow() { const L = HALL(); if (!L || !map) return; const c = map.getCenter(), kx = 111320 * Math.cos(L.lat * Math.PI / 180);
+  const d = Math.hypot((c.lng - L.lng) * kx, (c.lat - L.lat) * 110574); document.body.classList.toggle('twon', TWP.length > 0 && map.getZoom() > 14.6 && d < 1400); }
+
 function flyTown(t) { hidePop(); autoTurned = true; const ds = t.hq && DES[t.d]; map.flyTo({ center: [t.lng, t.lat], zoom: ds ? 16.4 : 17.2, pitch: 55, bearing: ds ? ds.bear : -18, duration: 2000 }); }
 
 function select(k, fly) {
@@ -244,11 +278,12 @@ function select(k, fly) {
   $('#popwho').textContent = '@' + h.id;
   $('#popwhere').textContent = `🏠 ${h.t} · ${h.d} district`;
   $('#popig').href = 'https://www.instagram.com/' + encodeURIComponent(h.id) + '/';
-  $('#pop').style.display = 'block'; closeSheets();
+  const tf = twFloor(k); $('#poptw').style.display = tf ? 'flex' : 'none'; if (tf) $('#poptwb').textContent = `🏢 ${tf.t.short} tower · floor ${tf.f} chudandi`;
+  $('#pop').style.display = 'block'; document.body.classList.add('popon'); closeSheets();
   try { history.replaceState(null, '', '#' + h.id); } catch (e) {}
   pulse();
 }
-function hidePop() { $('#pop').style.display = 'none'; sel = null; if (map && map.getLayer('house-ring')) { map.setFilter('house-ring', ['==', ['get', 'k'], '']); map.setFilter('house-sel', ['==', ['get', 'k'], '']); } }
+function hidePop() { $('#pop').style.display = 'none'; document.body.classList.remove('popon'); sel = null; if (map && map.getLayer('house-ring')) { map.setFilter('house-ring', ['==', ['get', 'k'], '']); map.setFilter('house-sel', ['==', ['get', 'k'], '']); } }
 function pulse() { const t0 = performance.now(); const step = now => { if (!sel) return; const p = ((now - t0) % 1400) / 1400; map.setPaintProperty('house-ring', 'circle-radius', 18 + 22 * p); map.setPaintProperty('house-ring', 'circle-stroke-opacity', 1 - p); map.setPaintProperty('house-ring', 'circle-opacity', .3 * (1 - p)); requestAnimationFrame(step); }; requestAnimationFrame(step); }
 
 
@@ -423,7 +458,7 @@ function districtTowers(hall, tmpl) {
   const glassM = GLASS.map(c => M(0xffffff, { map: win(c), roughness: .15, metalness: .35 }));
   DISTS.forEach((d, i) => { if (!angs[i]) return; const [ad, r] = angs[i], a = ad * Math.PI / 180, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const grp = new Group(); grp.position.set(x, 0, z); grp.rotation.y = Math.atan2(-x, -z); root.add(grp);
-    const ids = TWD[d] || [], n = 1 + ids.length, short = SHORT[d] || d.toUpperCase();
+    const ids = TWD[d] || [], n = 1 + ids.length, short = SHORT[d] || d.toUpperCase(); TWP.push({ d, short, x, z, n, ids });
     box(22, .6, 22, mat.walk, 0, .3, 0, grp); box(19, 1.2, 19, mat.stone, 0, .6, 0, grp);
     for (let k = 0; k < n; k++) { const y = 1.2 + k * FH;
       box(16, FH - .55, 16, glassM[i % 8], 0, y + (FH - .55) / 2, 0, grp); box(16.7, .55, 16.7, mat.slab, 0, y + FH - .27, 0, grp);
@@ -435,7 +470,7 @@ function districtTowers(hall, tmpl) {
     add(new THREE.BoxGeometry(15, 4.4, .04), Basic(sign(short, n)), 0, top + 3.6, 2.22, grp);
     if (i % 3 === 0) { const cr = new Group(); cr.position.set(10.5, 0, -6); cr.rotation.y = (i * 1.7) % 3 - 1.5; grp.add(cr);
       box(.9, 46, .9, mat.crane, 0, 23, 0, cr); box(26, .8, .8, mat.crane, 8, 46, 0, cr); box(.7, 3, .7, mat.crane, 0, 47.5, 0, cr); box(.12, 10, .12, mat.post, 16, 41, 0, cr); } });
-  const st = mergeStatic(root); window.__towers = { dists: DISTS.length, merge: st, tex: tex.length };
+  const st = mergeStatic(root); window.__towers = { dists: DISTS.length, merge: st, tex: tex.length }; buildTW();
   return root;
 }
 function mergeStatic(root) {
@@ -610,6 +645,7 @@ $('#bJ').onclick = () => { const s = $('#sheetJ'), open = s.style.display === 'b
 $('#bAll').onclick = () => { closeSheets(); hidePop(); map.fitBounds(AP_BOUNDS, { padding: { top: 140, bottom: 90, left: 20, right: 20 }, pitch: 0, bearing: 0, duration: 1600 }); };
 $('#bRnd').onclick = () => { closeSheets(); const h = DATA.houses[Math.floor(Math.random() * DATA.houses.length)]; select(h.id.toLowerCase(), true); };
 $('#popx').onclick = () => { hidePop(); try { history.replaceState(null, '', location.pathname); } catch (e) {} };
+$('#poptwb').onclick = () => { const tf = sel && twFloor(sel); if (!tf) return; towerFocus(TWP.indexOf(tf.t), `🏢 @${byId.get(sel).id} · ${tf.t.short} tower floor ${tf.f}`); };
 $('#popshare').onclick = async () => { const url = location.origin + location.pathname + '#' + (sel ? byId.get(sel).id : '');
   try { await navigator.clipboard.writeText(url); toast('Link copy ayyindi ✅ Friends ki pampandi'); } catch (e) { toast(url, 5000); } };
 }
