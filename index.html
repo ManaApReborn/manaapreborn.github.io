@@ -417,7 +417,7 @@ function shrinkIn(root, fix) { root.updateMatrixWorld(true); const M = new THREE
   // [x0,x1,z0,z1, scale, shiftX, shiftZ, rotY]: objects centred in the box are scaled/rotated about the box centre (ground stays at y=0)
   for (const [x0, x1, z0, z1, k, sx = 0, sz = 0, rot = 0] of fix) { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ms = [];
     const T = new THREE.Matrix4().makeTranslation(cx + sx, 0, cz + sz).multiply(new THREE.Matrix4().makeRotationY(rot)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-cx, 0, -cz));
-    root.traverse(m => { if (m.isMesh && m.geometry) ms.push(m); });
+    root.traverse(m => { if (m.isMesh && m.geometry && !(m.material && m.material.color && ['f4f1e4', '4b4e57', '474a52'].includes(m.material.color.getHexString()))) ms.push(m); }); // road surface + lane dashes never move
     const inBox = mw => { const b = m0.geometry.boundingBox.clone().applyMatrix4(mw); return b.min.x > x0 - 2 && b.max.x < x1 + 2 && b.min.z > z0 - 2 && b.max.z < z1 + 2; }; // only pieces lying wholly inside the box (never the long road strips around it)
     let m0 = null;
     for (const m of ms) { m0 = m; m.geometry.computeBoundingBox(); m.updateMatrixWorld(true);
