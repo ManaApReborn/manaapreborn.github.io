@@ -148,7 +148,7 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
   else for (const h of mine) if (keepIds.has(h.id)) all.push(HF(d, h));
   for (const h of NEAR(d, (opt.near || 400) + 60)) if (!h.z && !mine.includes(h)) all.push(HF(d, h));
   const spots = [], sp = opt.sp || 19, gap = opt.gap || 3;
-  for (const [i, e] of streets.entries()) { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, off = w / 2 + 1.6 + 6.25;
+  for (const [i, e] of streets.entries()) { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, off = w / 2 + (opt.off ?? 1.6) + 6.25;
     for (let s = 9; s <= L - 6; s += sp) for (const side of [-1, 1]) { const cx = x1 + ux * s, cz = z1 + uz * s, x = cx - uz * off * side, z = cz + ux * off * side, yaw = Math.atan2(cx - x, cz - z);
       const C = corners(x, z, yaw, 12.5, 12.5); if (!all.every(P => rectsClear(C, P, gap))) continue; if (!footOK(G, C, 1.2)) continue; if (HIT(O, C).length) continue;
       all.push(C); spots.push({ x: +x.toFixed(1), z: +z.toFixed(1), y: +yaw.toFixed(3), st: i, s }); } }
