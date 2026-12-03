@@ -36,7 +36,7 @@ window.GRID2 = (d, extOld = []) => {
   for (const [x1, z1, x2, z2, w] of extOld) { const L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L;
     for (let s = 6; s <= L + 2; s += .5) for (let q = -(w / 2 + 2); q <= w / 2 + 2; q += .5) { const x = x1 + ux * s - uz * q, z = z1 + uz * s + ux * q, xi = Math.floor(x - x0), zi = Math.floor(z - z0);
       if (xi >= 0 && zi >= 0 && xi < W && zi < H) { const k = zi * W + xi; if (gt[k] === 3 || gt[k] === 4) gt[k] = 1; } } }
-  const G = { d, x0, z0, W, H, gt, hard, tree, objs, gc }; G.at = (x, z) => { const xi = Math.floor(x - x0), zi = Math.floor(z - z0); return (xi < 0 || zi < 0 || xi >= W || zi >= H) ? -1 : zi * W + xi; };
+  const G = { d, x0, z0, W, H, gt, hard, tree, objs, gc, gyL }; G.at = (x, z) => { const xi = Math.floor(x - x0), zi = Math.floor(z - z0); return (xi < 0 || zi < 0 || xi >= W || zi >= H) ? -1 : zi * W + xi; };
   // distance to nearest road cell
   const dr = new Float32Array(W * H).fill(1e9), ri = new Int32Array(W * H).fill(-1), q = [];
   for (let k = 0; k < W * H; k++) if (gt[k] === 3) { dr[k] = 0; ri[k] = k; q.push(k); }
@@ -216,5 +216,6 @@ window.GRASS = async (d, opt = {}) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G
     const nextOpen = new Map(); for (const [a, b] of runs) { const key = a + ',' + b; if (open.has(key)) { const r = open.get(key); r[3] = z + 1; nextOpen.set(key, r); open.delete(key); } else { const r = [a, b, z, z + 1]; nextOpen.set(key, r); } }
     for (const r of open.values()) rects.push(r); open.clear(); for (const [k, v] of nextOpen) open.set(k, v); }
   for (const r of open.values()) rects.push(r);
+  let wy = 0; for (let k = 0; k < W * H; k++) if (paint[k] && gc[k] && gyL[k] < .22) wy = Math.max(wy, gyL[k]);
   const out = rects.filter(r => (r[1] - r[0]) * (r[3] - r[2]) >= 4).map(([a, b, c, e]) => [x0 + a, x0 + b, z0 + c, z0 + e]);
-  window.__GR = { G, paint, out }; return out; };
+  const y = +(Math.max(.03, wy + .006)).toFixed(3); window.__GR = { G, paint, out, y }; return { y, rects: out }; };
