@@ -75,10 +75,10 @@ window.STUBS = (G) => { const { W, H, gt, x0, z0 } = G; const S = new Uint8Array
 // is a footprint (corners, local metres) free in the town grid? trees are allowed (they get moved)
 const footOK = (G, C, roadGap = 1.5) => { const xs = C.map(p => p[0]), zs = C.map(p => p[1]); const [a, b, c] = C;
   const ex = [b[0] - a[0], b[1] - a[1]], ez = [c[0] - b[0], c[1] - b[1]], Lx = Math.hypot(...ex), Lz = Math.hypot(...ez);
-  for (let x = Math.floor(Math.min(...xs)) - 2; x <= Math.max(...xs) + 2; x++) for (let z = Math.floor(Math.min(...zs)) - 2; z <= Math.max(...zs) + 2; z++) {
+  for (let x = Math.floor(Math.min(...xs)) - 3; x <= Math.max(...xs) + 3; x++) for (let z = Math.floor(Math.min(...zs)) - 3; z <= Math.max(...zs) + 3; z++) {
     const px = x + .5 - a[0], pz = z + .5 - a[1], s = (px * ex[0] + pz * ex[1]) / Lx, t = (px * ez[0] + pz * ez[1]) / Lz;
     if (s < -roadGap || s > Lx + roadGap || t < -roadGap || t > Lz + roadGap) continue; const k = G.at(x + .5, z + .5); if (k < 0) return false;
-    const inside = s >= 0 && s <= Lx && t >= 0 && t <= Lz; if (G.gt[k] === 3 || G.gt[k] === 2) return false; if (inside && G.hard[k]) return false; }
+    const inside = s >= 0 && s <= Lx && t >= 0 && t <= Lz; if (G.gt[k] === 3 || G.gt[k] === 2) return false; if (G.hard[k] && s >= -1.5 && s <= Lx + 1.5 && t >= -1.5 && t <= Lz + 1.5) return false; }
   return true; };
 window.footOK = footOK;
 // extend one stub: returns { ext:[x1,z1,x2,z2,w], spots:[{x,z,y}], cor:[...] }
