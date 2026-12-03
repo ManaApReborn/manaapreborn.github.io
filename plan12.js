@@ -193,7 +193,7 @@ window.AUTOFIX = async (d, m = 1) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G 
   return res; };
 
 // ---- GRASS: green ground under house blocks that sit on white/bare ground
-window.GRASS = async (d, opt = {}) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G = GRID2(d, []); const { W, H, gt, gc, dr, x0, z0 } = G;
+window.GRASS = async (d, opt = {}) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G = GRID2(d, []); const { W, H, gt, gc, gyL, dr, x0, z0 } = G;
   const isG = c => { const r = (c >> 16) / 255, g = ((c >> 8) & 255) / 255, b = (c & 255) / 255; return g > r * 1.08 && g > b * 1.08; };
   const L = LAWNS(d); const hs = NEAR(d, 450).filter(h => !h.z).map(h => LOC(d, h));
   const pts = L.map(l => [l.cx, l.cz]).concat(hs);
