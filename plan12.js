@@ -18,7 +18,7 @@ window.GRID2 = (d, extOld = []) => {
     for (let i = 0; i < n; i += 3) { for (let k = 0; k < 3; k++) { const j = ix ? ix.getX(i + k) : i + k; v[k].fromBufferAttribute(p, j).applyMatrix4(mw); } cb(v[0], v[1], v[2]); } };
   const fill = (a, b, c, f) => { const mnx = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x) - x0)), mxx = Math.min(W - 1, Math.ceil(Math.max(a.x, b.x, c.x) - x0)),
       mnz = Math.max(0, Math.floor(Math.min(a.z, b.z, c.z) - z0)), mxz = Math.min(H - 1, Math.ceil(Math.max(a.z, b.z, c.z) - z0)); const ar = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
-    for (let zi = mnz; zi <= mxz; zi++) for (let xi = mnx; xi <= mxx; xi++) { const px = x0 + xi + .5, pz = z0 + zi + .5; if (Math.abs(ar) < 1e-6) { f(zi * W + xi); continue; }
+    for (let zi = mnz; zi <= mxz; zi++) for (let xi = mnx; xi <= mxx; xi++) { const px = x0 + xi + .5, pz = z0 + zi + .5; if (Math.abs(ar) < 1e-6) continue;
       const w0 = ((b.x - px) * (c.z - pz) - (c.x - px) * (b.z - pz)) / ar, w1 = ((c.x - px) * (a.z - pz) - (a.x - px) * (c.z - pz)) / ar, w2 = 1 - w0 - w1; if (w0 >= -.05 && w1 >= -.05 && w2 >= -.05) f(zi * W + xi); } };
   const objs = [];
   sc.traverse(o => { if (!o.isMesh || !o.visible || !o.geometry || !o.material || !o.material.color || o.userData.ext12) return; o.geometry.computeBoundingBox();
