@@ -95,3 +95,15 @@ window.EXTEND = (G, st, O, taken, opt = {}) => { const Lmax = opt.Lmax || 160, s
   const ext = [st.x - st.ux * 2, st.z - st.uz * 2, st.x + st.ux * end, st.z + st.uz * end, st.w].map(v => +(+v).toFixed(1));
   return { ext, spots, len: end }; };
 })(); 'P12 ok'
+// ---- view: grid + basemap obstacles + houses (non-baked yellow, baked cyan, bad red) + ext + proposals
+window.HF = (d, h) => { const [x, z] = LOC(d, h), y = h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2; return corners(x, z, y, h.dx ? 30 : 12.5, h.dx ? 24 : 12.5); };
+window.VIEW = async (name, extra = {}) => { const d = __D.designs.find(x => x.d === name); await GO(name, 16.4, 0, 0, 0, 0);
+  const G = GRID2(d, extra.keepExt ? [] : (d.ext || [])); const O = await OBS(d.lat, d.lng, 15); window.__O = O; window.__d = d;
+  const hs = NEAR(d, 200), marks = [];
+  for (const [a, b, mg, k] of O.lines) marks.push({ p: [a, b], c: /river|canal|stream|drain|ditch/.test(k) ? '#39f' : k === 'rail' || k === 'transit' ? '#f0f' : '#fa0', lw: mg * 2 });
+  for (const [P, k] of O.polys) marks.push({ p: P, c: k === 'water' ? '#39f' : '#0f0', lw: 2, close: 1 });
+  for (const e of (d.ext || [])) marks.push({ p: [[e[0], e[1]], [e[2], e[3]]], c: '#888', lw: e[4] });
+  const bad = [];
+  for (const h of hs) { const F = HF(d, h); let st = h.z ? '#0ff' : '#ff0'; if (!h.z) { const ok = footOK(G, F, .5), hit = HIT(O, F); if (!ok || hit.length) { st = '#f00'; bad.push([h.id, h.t, ok ? '' : 'grid', hit.join('+')]); } } marks.push({ p: F, c: st, lw: 2, close: 1 }); }
+  for (const m of (extra.marks || [])) marks.push(m);
+  SHOWG(G, marks); return { bad, n: hs.length }; };
