@@ -129,6 +129,7 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
     const ok = footOK(G, F, .8), hit = HIT(O, F), near = (k >= 0 && G.dr[k] <= 17) || streets.some(e => sd([cx, cz], e) <= e[4] / 2 + 10), ov = all.some(P => !rectsClear(F, P, 1.5)), out = (opt.drop || []).includes(h.id);
     if (ok && !hit.length && near && !ov && !out) { keepIds.add(h.id); all.push(F); } else why[h.id] = [ok ? '' : 'grid', hit.join('+'), near ? '' : 'far', ov ? 'ov' : '', out ? 'drop' : ''].filter(Boolean).join(','); }
   else for (const h of mine) if (keepIds.has(h.id)) all.push(HF(d, h));
+  for (const h of NEAR(d, (opt.near || 400) + 60)) if (!h.z && !mine.includes(h)) all.push(HF(d, h));
   const spots = [], sp = opt.sp || 19, gap = opt.gap || 3;
   for (const [i, e] of streets.entries()) { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, off = w / 2 + 1.6 + 6.25;
     for (let s = 9; s <= L - 6; s += sp) for (const side of [-1, 1]) { const cx = x1 + ux * s, cz = z1 + uz * s, x = cx - uz * off * side, z = cz + ux * off * side, yaw = Math.atan2(cx - x, cz - z);
