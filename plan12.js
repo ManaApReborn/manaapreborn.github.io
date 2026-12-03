@@ -24,6 +24,8 @@ window.GRID2 = (d, extOld = []) => {
   sc.traverse(o => { if (!o.isMesh || !o.visible || !o.geometry || !o.material || !o.material.color || o.userData.ext12) return; o.geometry.computeBoundingBox();
     const hx = o.material.color.getHexString(), col = o.material.color, list = [];
     if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const e = M.elements; if (e[0] === 0 && e[5] === 0 && e[10] === 0) continue; list.push(M.clone().premultiply(o.matrixWorld)); } else list.push(o.matrixWorld);
+    if (!o.isInstancedMesh && (isLeaf(col) || TRUNK.has(hx))) { const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); if (Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) >= 26 && bb.max.y - bb.min.y >= .6) {
+      for (const cp of COMPS(o)) { const isT2 = cp.ext < 14; for (const t of cp.tris) { const [a, b2, c] = t; fill(a, b2, c, k => { if (isT2) tree[k] = 1; else hard[k] = 1; }); } } return; } }
     for (const mw of list) { const b = o.geometry.boundingBox.clone().applyMatrix4(mw);
       if (b.max.y - b.min.y < .6 && b.max.y < 2.5) { const t = roadCol(col, hx) ? 3 : (col.b > col.r * 1.2 && col.b > col.g ? 2 : WALK(col) ? 4 : 1), y = b.max.y + (t === 3 ? 1 : 0);
         tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (y >= gy[k]) { gy[k] = y; gt[k] = t; } })); continue; }
@@ -72,6 +74,16 @@ window.STUBS = (G) => { const { W, H, gt, x0, z0 } = G; const S = new Uint8Array
   // merge endpoints closer than 14 m (double-line roads)
   const out = []; for (const e of ends) { const m = out.find(o => Math.hypot(o.x - e.x, o.z - e.z) < 14); if (!m) out.push(e); }
   return out; };
+
+// connected components (by shared vertex position) of a merged mesh, in world coords
+window.COMPS = (o) => { const p = o.geometry.attributes.position, ix = o.geometry.index, n = p.count, V = o.position.constructor, W = [];
+  for (let i = 0; i < n; i++) W.push(new V().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
+  const par = new Int32Array(n).map((_, i) => i), f = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, u = (a, b) => { a = f(a); b = f(b); if (a !== b) par[a] = b; };
+  const key = {}; for (let i = 0; i < n; i++) { const q = p.getX(i).toFixed(3) + ',' + p.getY(i).toFixed(3) + ',' + p.getZ(i).toFixed(3); if (key[q] !== undefined) u(i, key[q]); else key[q] = i; }
+  const m = ix ? ix.count : n, tri = [];
+  for (let i = 0; i < m; i += 3) { const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2; u(a, b); u(b, c); tri.push([a, b, c]); }
+  const C = {}; for (const t of tri) { const r = f(t[0]); (C[r] = C[r] || { tris: [], x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }); const c = C[r]; c.tris.push(t.map(i => W[i])); for (const i of t) { c.x0 = Math.min(c.x0, W[i].x); c.x1 = Math.max(c.x1, W[i].x); c.z0 = Math.min(c.z0, W[i].z); c.z1 = Math.max(c.z1, W[i].z); } }
+  return Object.values(C).map(c => (c.ext = Math.max(c.x1 - c.x0, c.z1 - c.z0), c)); };
 // is a footprint (corners, local metres) free in the town grid? trees are allowed (they get moved)
 const footOK = (G, C, roadGap = 1.5) => { const xs = C.map(p => p[0]), zs = C.map(p => p[1]); const [a, b, c] = C;
   const ex = [b[0] - a[0], b[1] - a[1]], ez = [c[0] - b[0], c[1] - b[1]], Lx = Math.hypot(...ex), Lz = Math.hypot(...ez);
