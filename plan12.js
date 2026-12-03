@@ -126,7 +126,7 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
   const sd = (p, e) => { const [x1, z1, x2, z2] = e, dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz; let t = ((p[0] - x1) * dx + (p[1] - z1) * dz) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - x1 - t * dx, p[1] - z1 - t * dz); };
   const mine = NEAR(d, opt.near || 400).filter(h => !h.z && (!opt.town || h.t === opt.town)), keepIds = new Set(opt.keep || []), all = [], why = {};
   if (!opt.keep) for (const h of mine) { const F = HF(d, h), [cx, cz] = LOC(d, h), k = G.at(cx, cz);
-    const ok = footOK(G, F, .8), hit = HIT(O, F), near = (k >= 0 && G.dr[k] <= 17) || streets.some(e => sd([cx, cz], e) <= e[4] / 2 + 10), ov = all.some(P => !rectsClear(F, P, 1.5)), out = (opt.drop || []).includes(h.id);
+    const ok = footOK(G, F, opt.kg ?? .3), hit = HIT(O, F), near = (k >= 0 && G.dr[k] <= 17) || streets.some(e => sd([cx, cz], e) <= e[4] / 2 + 10), ov = all.some(P => !rectsClear(F, P, 1.5)), out = (opt.drop || []).includes(h.id);
     if (ok && !hit.length && near && !ov && !out) { keepIds.add(h.id); all.push(F); } else why[h.id] = [ok ? '' : 'grid', hit.join('+'), near ? '' : 'far', ov ? 'ov' : '', out ? 'drop' : ''].filter(Boolean).join(','); }
   else for (const h of mine) if (keepIds.has(h.id)) all.push(HF(d, h));
   for (const h of NEAR(d, (opt.near || 400) + 60)) if (!h.z && !mine.includes(h)) all.push(HF(d, h));
