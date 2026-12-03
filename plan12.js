@@ -107,3 +107,34 @@ window.VIEW = async (name, extra = {}) => { const d = __D.designs.find(x => x.d 
   for (const h of hs) { const F = HF(d, h); let st = h.z ? '#0ff' : '#ff0'; if (!h.z) { const ok = footOK(G, F, .5), hit = HIT(O, F); if (!ok || hit.length) { st = '#f00'; bad.push([h.id, h.t, ok ? '' : 'grid', hit.join('+')]); } } marks.push({ p: F, c: st, lw: 2, close: 1 }); }
   for (const m of (extra.marks || [])) marks.push(m);
   SHOWG(G, marks); return { bad, n: hs.length }; };
+// ---- coordinate overlay
+window.AXES = (G) => { const c = document.getElementById('gcv'), ctx = c.getContext('2d'); ctx.font = '11px sans-serif';
+  for (let x = Math.ceil(G.x0 / 50) * 50; x < G.x0 + G.W; x += 50) { ctx.fillStyle = x % 100 ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.3)'; ctx.fillRect(x - G.x0, 0, 1, G.H); if (!(x % 100)) { ctx.fillStyle = '#fff'; ctx.fillText(x, x - G.x0 + 2, 12); } }
+  for (let z = Math.ceil(G.z0 / 50) * 50; z < G.z0 + G.H; z += 50) { ctx.fillStyle = z % 100 ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.3)'; ctx.fillRect(0, z - G.z0, G.W, 1); if (!(z % 100)) { ctx.fillStyle = '#fff'; ctx.fillText(z, 2, z - G.z0 - 2); } } };
+const paint = (G, e, val, pad = 0) => { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L;
+  for (let s = -pad; s <= L + pad; s += .5) for (let q = -(w / 2 + pad); q <= w / 2 + pad; q += .5) { const k = G.at(x1 + ux * s - uz * q, z1 + uz * s + ux * q); if (k >= 0) G.gt[k] = val; } };
+const segRect = (e, pad = 0) => { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1); return corners((x1 + x2) / 2, (z1 + z2) / 2, Math.atan2(x2 - x1, z2 - z1), w + 2 * pad, L + 2 * pad); };
+// PLAN(name, streets[[x1,z1,x2,z2,w]], {keep:[ids kept], sp, dropExt, gap})
+window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x => x.d === name);
+  if (!opt.noGo) await GO(name, 16.4, 0, 0, 0, 0); const G = GRID2(d, opt.dropExt === false ? [] : (d.ext || [])); const O = window.__O && __O.lat === d.lat ? __O : await OBS(d.lat, d.lng, 15); window.__O = O; window.__d = d;
+  const prob = [];
+  for (const [i, e] of streets.entries()) { const R = segRect(e, 1.5), h = HIT(O, R); if (h.length) prob.push(['street', i, h.join('+')]);
+    const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L; let hb = 0, wb = 0, startOK = false;
+    for (let s = 0; s <= L; s += 1) for (let q = -w / 2 - 1; q <= w / 2 + 1; q += 1) { const k = G.at(x1 + ux * s - uz * q, z1 + uz * s + ux * q); if (k < 0) continue; if (G.hard[k]) hb++; if (G.gt[k] === 2) wb++; if (s < 3 && G.gt[k] === 3) startOK = true; }
+    if (hb) prob.push(['hard', i, hb]); if (wb) prob.push(['water', i, wb]); if (!startOK && !opt.free?.includes(i)) prob.push(['start-not-on-road', i]); }
+  for (const e of streets) paint(G, e, 3);
+  const keepIds = new Set(opt.keep || []), all = [];
+  for (const h of NEAR(d, 400)) if (!h.z && keepIds.has(h.id)) all.push(HF(d, h));
+  const spots = [], sp = opt.sp || 19, gap = opt.gap || 3;
+  for (const [i, e] of streets.entries()) { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, off = w / 2 + 1.6 + 6.25;
+    for (let s = 9; s <= L - 6; s += sp) for (const side of [-1, 1]) { const cx = x1 + ux * s, cz = z1 + uz * s, x = cx - uz * off * side, z = cz + ux * off * side, yaw = Math.atan2(cx - x, cz - z);
+      const C = corners(x, z, yaw, 12.5, 12.5); if (!all.every(P => rectsClear(C, P, gap))) continue; if (!footOK(G, C, 1.2)) continue; if (HIT(O, C).length) continue;
+      all.push(C); spots.push({ x: +x.toFixed(1), z: +z.toFixed(1), y: +yaw.toFixed(3), st: i, s }); } }
+  window.__P = { d, G, streets, spots, prob };
+  const marks = [];
+  for (const [a, b, mg, k] of O.lines) marks.push({ p: [a, b], c: /river|canal|stream|drain|ditch/.test(k) ? '#39f' : k === 'rail' || k === 'transit' ? '#f0f' : '#fa0', lw: mg * 2 });
+  for (const [P, k] of O.polys) marks.push({ p: P, c: k === 'water' ? '#39f' : '#0f0', lw: 2, close: 1 });
+  for (const h of NEAR(d, 400)) marks.push({ p: HF(d, h), c: h.z ? '#0ff' : keepIds.has(h.id) ? '#ff0' : '#f80', lw: 2, close: 1 });
+  for (const s of spots) marks.push({ p: corners(s.x, s.z, s.y, 12.5, 12.5), c: '#f0f', lw: 2, close: 1 });
+  SHOWG(G, marks); AXES(G);
+  return { prob, spots: spots.length }; };
