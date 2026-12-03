@@ -163,3 +163,27 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
   spots.forEach((s, i) => marks.push({ p: corners(s.x, s.z, s.y, 12.5, 12.5), c: i < movers.length ? '#f0f' : '#a6a', lw: i < movers.length ? 3 : 1, close: 1 }));
   SHOWG(G, marks); AXES(G);
   return { prob, spots: spots.length, keep: keepIds.size, move: movers.length, dxBad, nudge: Object.keys(nudge).length, why }; };
+// ---- AUTOFIX: every house compound (lawn #9fd27a, baked or not) must keep >= m metres off road cells
+window.LAWNS = (d) => { const sc = __map.getLayer('houses3d').implementation.towns[d.slug].sc; sc.updateMatrixWorld(true); const M = new sc.matrix.constructor(), V = sc.position.constructor, L = [];
+  sc.traverse(o => { if (!o.isMesh || !o.visible || !o.material || o.material.color.getHexString() !== '9fd27a') return; o.geometry.computeBoundingBox(); const gb = o.geometry.boundingBox, cnt = o.isInstancedMesh ? o.count : 1;
+    for (let i = 0; i < cnt; i++) { let mw = o.matrixWorld; if (o.isInstancedMesh) { o.getMatrixAt(i, M); const e = M.elements; if (!e[0] && !e[5] && !e[10]) continue; mw = M.clone().premultiply(o.matrixWorld); }
+      const P = [[gb.min.x, gb.min.z], [gb.max.x, gb.min.z], [gb.max.x, gb.max.z], [gb.min.x, gb.max.z]].map(([x, z]) => { const v = new V(x, gb.max.y, z).applyMatrix4(mw); return [v.x, v.z]; });
+      const xs = P.map(p => p[0]), zs = P.map(p => p[1]); if (Math.max(...xs) - Math.min(...xs) > 40) continue; L.push({ P, cx: (Math.min(...xs) + Math.max(...xs)) / 2, cz: (Math.min(...zs) + Math.max(...zs)) / 2, bb: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); } });
+  return L; };
+const cellsIn = (G, P, m, test) => { const [a, b, c] = P, ex = [b[0] - a[0], b[1] - a[1]], ez = [c[0] - b[0], c[1] - b[1]], Lx = Math.hypot(...ex), Lz = Math.hypot(...ez), xs = P.map(p => p[0]), zs = P.map(p => p[1]); let n = 0;
+  for (let x = Math.floor(Math.min(...xs) - m - 1); x <= Math.max(...xs) + m + 1; x += .5) for (let z = Math.floor(Math.min(...zs) - m - 1); z <= Math.max(...zs) + m + 1; z += .5) { const px = x - a[0], pz = z - a[1], s = (px * ex[0] + pz * ex[1]) / Lx, t = (px * ez[0] + pz * ez[1]) / Lz;
+    if (s < -m || s > Lx + m || t < -m || t > Lz + m) continue; const k = G.at(x, z); if (k >= 0 && test(k)) n++; } return n; };
+window.AUTOFIX = async (d, m = 1) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G = GRID2(d, []); const O = await OBS(d.lat, d.lng, 15); const L = LAWNS(d);
+  const hs = NEAR(d, 450).filter(h => !h.z), hc = hs.map(h => LOC(d, h)); const res = { fix: [], moves: [], fail: [], n: L.length, bad: 0 };
+  L.forEach((l, i) => { if (!cellsIn(G, l.P, m, k => G.gt[k] === 3)) return; res.bad++;
+    const own = new Set(); { const [a, b, c] = l.P; cellsIn(G, l.P, 1.5, k => { own.add(k); return false; }); }
+    let best = null;
+    for (let st = .5; st <= 9 && !best; st += .5) for (let a = 0; a < 16; a++) { const dx = Math.cos(a * Math.PI / 8) * st, dz = Math.sin(a * Math.PI / 8) * st, P = l.P.map(([x, z]) => [x + dx, z + dz]);
+      if (cellsIn(G, P, m, k => G.gt[k] === 3 || G.gt[k] === 2 || (G.hard[k] && !own.has(k)))) continue;
+      if (HIT(O, P).length) continue; if (L.some((o, j) => j !== i && !rectsClear(P, o.P, 1))) continue; best = [dx, dz]; break; }
+    if (!best) { res.fail.push([+l.cx.toFixed(1), +l.cz.toFixed(1)]); return; }
+    const j = hc.findIndex(([x, z]) => Math.hypot(x - l.cx, z - l.cz) < 3.5);
+    if (j >= 0) { const h = hs[j]; res.moves.push([h.id, +(hc[j][0] + best[0]).toFixed(1), +(hc[j][1] + best[1]).toFixed(1), +(h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2).toFixed(3)]); }
+    else res.fix.push([...l.bb.map((v, q) => +(v + (q % 2 ? .4 : -.4)).toFixed(1)), 1, +best[0].toFixed(1), +best[1].toFixed(1), 0, .3]);
+    l.P = l.P.map(([x, z]) => [x + best[0], z + best[1]]); });
+  return res; };
