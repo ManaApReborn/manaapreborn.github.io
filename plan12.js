@@ -219,3 +219,17 @@ window.GRASS = async (d, opt = {}) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G
   let wy = 0; for (let k = 0; k < W * H; k++) if (paint[k] && gc[k] && gyL[k] < .22) wy = Math.max(wy, gyL[k]);
   const out = rects.filter(r => (r[1] - r[0]) * (r[3] - r[2]) >= 4).map(([a, b, c, e]) => [x0 + a, x0 + b, z0 + c, z0 + e]);
   const y = +(Math.max(.03, wy + .006)).toFixed(3); window.__GR = { G, paint, out, y }; return { y, rects: out }; };
+// ---- VPLACE: n new house spots in a village around (lat,lng) / its existing houses; spiral, >=21 m apart, basemap-clean
+window.VPLACE = async (town, n, lat0, lng0) => { const hs = __D.houses.filter(h => h.t === town); let lat = lat0, lng = lng0;
+  if (hs.length) { lat = hs.reduce((a, h) => a + h.lat, 0) / hs.length; lng = hs.reduce((a, h) => a + h.lng, 0) / hs.length; }
+  const O = await OBS(lat, lng, 15), kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110574; const P = h => [(h.lng - lng) * kx, (lat - h.lat) * ky];
+  const near = __D.houses.filter(h => Math.abs(h.lat - lat) < .01 && Math.abs(h.lng - lng) < .01).map(h => corners(...P(h), h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2, h.dx ? 30 : 12.5, h.dx ? 24 : 12.5));
+  const boxes = __D.designs.map(d => { const x = (d.lng - lng) * kx, z = (lat - d.lat) * ky; return [x + d.box[0] - 40, x + d.box[1] + 40, z + d.box[2] - 40, z + d.box[3] + 40]; });
+  const out = [];
+  for (let r = 0; r <= 420 && out.length < n; r += 7) { const steps = Math.max(1, Math.round(2 * Math.PI * r / 21));
+    for (let s = 0; s < steps && out.length < n; s++) { const a = s / steps * 2 * Math.PI + r * .37, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (boxes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3])) continue;
+      const yaw = [0, Math.PI / 2, Math.PI, -Math.PI / 2][(Math.round(a / (Math.PI / 2)) % 4 + 4) % 4];
+      const C = corners(x, z, yaw, 12.5, 12.5); if (!near.every(Q => rectsClear(C, Q, 8))) continue; if (HIT(O, C).length) continue;
+      near.push(C); out.push([+(lat - z / ky).toFixed(6), +(lng + x / kx).toFixed(6), +yaw.toFixed(3)]); } }
+  return out; };
