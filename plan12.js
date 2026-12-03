@@ -25,7 +25,7 @@ window.GRID2 = (d, extOld = []) => {
     const hx = o.material.color.getHexString(), col = o.material.color, list = [];
     if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const e = M.elements; if (e[0] === 0 && e[5] === 0 && e[10] === 0) continue; list.push(M.clone().premultiply(o.matrixWorld)); } else list.push(o.matrixWorld);
     if (!o.isInstancedMesh && (isLeaf(col) || TRUNK.has(hx))) { const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); if (Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) >= 26 && bb.max.y - bb.min.y >= .6) {
-      for (const cp of COMPS(o)) { const isT2 = cp.ext < 14; for (const t of cp.tris) { const [a, b2, c] = t; fill(a, b2, c, k => { if (isT2) tree[k] = 1; else hard[k] = 1; }); } } return; } }
+      for (const cp of COMPS(o)) { const isT2 = cp.ext < 20; for (const t of cp.tris) { const [a, b2, c] = t; fill(a, b2, c, k => { if (isT2) tree[k] = 1; else hard[k] = 1; }); } } return; } }
     for (const mw of list) { const b = o.geometry.boundingBox.clone().applyMatrix4(mw);
       if (b.max.y - b.min.y < .6 && b.max.y < 2.5) { const t = roadCol(col, hx) ? 3 : (col.b > col.r * 1.2 && col.b > col.g ? 2 : WALK(col) ? 4 : 1), y = b.max.y + (t === 3 ? 1 : 0);
         tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (y >= gy[k]) { gy[k] = y; gt[k] = t; } })); continue; }
