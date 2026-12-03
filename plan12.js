@@ -12,7 +12,7 @@ const WALK = c => { const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, 
 window.GRID2 = (d, extOld = []) => {
   const T = __map.getLayer('houses3d').implementation.towns[d.slug]; if (!T || !T.sc) return null; const sc = T.sc; sc.updateMatrixWorld(true);
   const PAD = 260, [bx0, bx1, bz0, bz1] = d.box, x0 = Math.floor(bx0) - PAD, z0 = Math.floor(bz0) - PAD, W = Math.ceil(bx1 - bx0) + 2 * PAD, H = Math.ceil(bz1 - bz0) + 2 * PAD;
-  const gt = new Uint8Array(W * H), gy = new Float32Array(W * H).fill(-9), hard = new Uint8Array(W * H), tree = new Uint8Array(W * H);
+  const gt = new Uint8Array(W * H), gy = new Float32Array(W * H).fill(-9), gyL = new Float32Array(W * H).fill(-9), gc = new Uint32Array(W * H), hard = new Uint8Array(W * H), tree = new Uint8Array(W * H);
   const M = new sc.matrix.constructor(), v = [0, 0, 0].map(() => new sc.position.constructor());
   const tri = (mw, geo, cb) => { const p = geo.attributes.position, ix = geo.index, n = ix ? ix.count : p.count;
     for (let i = 0; i < n; i += 3) { for (let k = 0; k < 3; k++) { const j = ix ? ix.getX(i + k) : i + k; v[k].fromBufferAttribute(p, j).applyMatrix4(mw); } cb(v[0], v[1], v[2]); } };
@@ -28,7 +28,7 @@ window.GRID2 = (d, extOld = []) => {
       for (const cp of COMPS(o)) { const isT2 = cp.ext < 20; for (const t of cp.tris) { const [a, b2, c] = t; fill(a, b2, c, k => { if (isT2) tree[k] = 1; else hard[k] = 1; }); } } return; } }
     for (const mw of list) { const b = o.geometry.boundingBox.clone().applyMatrix4(mw);
       if (b.max.y - b.min.y < .6 && b.max.y < 2.5) { const t = roadCol(col, hx) ? 3 : (col.b > col.r * 1.2 && col.b > col.g ? 2 : WALK(col) ? 4 : 1), y = b.max.y + (t === 3 ? 1 : 0);
-        tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (y >= gy[k]) { gy[k] = y; gt[k] = t; } })); continue; }
+        const cv = o.material.color.getHex(); tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (y >= gy[k]) { gy[k] = y; gt[k] = t; } if (t !== 3 && b.max.y >= gyL[k]) { gyL[k] = b.max.y; gc[k] = cv; } })); continue; }
       const dx = b.max.x - b.min.x, dz = b.max.z - b.min.z, isT = ((isLeaf(col) || TRUNK.has(hx)) && Math.max(dx, dz) < 26) || (Math.max(dx, dz) <= 6 && b.max.y <= 9);
       if (!isT) objs.push([b.min.x, b.max.x, b.min.z, b.max.z, b.max.y]);
       tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (isT) tree[k] = 1; else hard[k] = 1; })); } });
@@ -36,7 +36,7 @@ window.GRID2 = (d, extOld = []) => {
   for (const [x1, z1, x2, z2, w] of extOld) { const L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L;
     for (let s = 6; s <= L + 2; s += .5) for (let q = -(w / 2 + 2); q <= w / 2 + 2; q += .5) { const x = x1 + ux * s - uz * q, z = z1 + uz * s + ux * q, xi = Math.floor(x - x0), zi = Math.floor(z - z0);
       if (xi >= 0 && zi >= 0 && xi < W && zi < H) { const k = zi * W + xi; if (gt[k] === 3 || gt[k] === 4) gt[k] = 1; } } }
-  const G = { d, x0, z0, W, H, gt, hard, tree, objs }; G.at = (x, z) => { const xi = Math.floor(x - x0), zi = Math.floor(z - z0); return (xi < 0 || zi < 0 || xi >= W || zi >= H) ? -1 : zi * W + xi; };
+  const G = { d, x0, z0, W, H, gt, hard, tree, objs, gc }; G.at = (x, z) => { const xi = Math.floor(x - x0), zi = Math.floor(z - z0); return (xi < 0 || zi < 0 || xi >= W || zi >= H) ? -1 : zi * W + xi; };
   // distance to nearest road cell
   const dr = new Float32Array(W * H).fill(1e9), ri = new Int32Array(W * H).fill(-1), q = [];
   for (let k = 0; k < W * H; k++) if (gt[k] === 3) { dr[k] = 0; ri[k] = k; q.push(k); }
@@ -191,3 +191,30 @@ window.AUTOFIX = async (d, m = 1) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G 
     else res.mv.push([...l.bb.map((v, q) => +(v + (q % 2 ? .4 : -.4)).toFixed(1)), +best[0].toFixed(1), +best[1].toFixed(1), kk]);
     { const cx = (l.bb[0] + l.bb[1]) / 2, cz = (l.bb[2] + l.bb[3]) / 2; l.P = l.P.map(([x, z]) => [cx + (x - cx) * kk + best[0], cz + (z - cz) * kk + best[1]]); } });
   return res; };
+
+// ---- GRASS: green ground under house blocks that sit on white/bare ground
+window.GRASS = async (d, opt = {}) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G = GRID2(d, []); const { W, H, gt, gc, dr, x0, z0 } = G;
+  const isG = c => { const r = (c >> 16) / 255, g = ((c >> 8) & 255) / 255, b = (c & 255) / 255; return g > r * 1.08 && g > b * 1.08; };
+  const L = LAWNS(d); const hs = NEAR(d, 450).filter(h => !h.z).map(h => LOC(d, h));
+  const pts = L.map(l => [l.cx, l.cz]).concat(hs);
+  const free = k => gt[k] !== 3 && gt[k] !== 4 && gt[k] !== 2 && dr[k] >= 1.6;
+  // regions of free cells (4-connected)
+  const reg = new Int32Array(W * H).fill(-1), info = []; let id = 0;
+  for (let k0 = 0; k0 < W * H; k0++) { if (reg[k0] >= 0 || !free(k0)) continue; const q = [k0]; reg[k0] = id; let n = 0, green = 0, edge = false;
+    for (let h = 0; h < q.length; h++) { const k = q[h], x = k % W, z = (k / W) | 0; n++; if (gc[k] && isG(gc[k])) green++; if (x === 0 || z === 0 || x === W - 1 || z === H - 1) edge = true;
+      for (const nk of [k - 1, k + 1, k - W, k + W]) { if (nk < 0 || nk >= W * H || reg[nk] >= 0 || !free(nk)) continue; if ((nk % W === 0 && k % W === W - 1) || (k % W === 0 && nk % W === W - 1)) continue; reg[nk] = id; q.push(nk); } }
+    info.push({ n, green, edge, houses: 0 }); id++; }
+  for (const [x, z] of pts) { const k = G.at(x, z); if (k >= 0 && reg[k] >= 0) info[reg[k]].houses++; }
+  // cells to paint: in an enclosed block with houses -> the whole block; else -> within 11 m of a house
+  const near = new Uint8Array(W * H); for (const [x, z] of pts) for (let a = -11; a <= 11; a++) for (let b = -11; b <= 11; b++) { if (a * a + b * b > 121) continue; const k = G.at(x + a, z + b); if (k >= 0) near[k] = 1; }
+  const paint = new Uint8Array(W * H);
+  for (let k = 0; k < W * H; k++) { const r = reg[k]; if (r < 0) continue; const I = info[r]; if (!I.houses) continue; if (gc[k] && isG(gc[k])) continue; // already green
+    const enclosed = !I.edge && I.n < 40000; if (enclosed || near[k]) paint[k] = 1; }
+  // rectangles: row runs merged downwards
+  const rects = [], open = new Map();
+  for (let z = 0; z < H; z++) { const runs = []; let st = -1; for (let x = 0; x <= W; x++) { const on = x < W && paint[z * W + x]; if (on && st < 0) st = x; if (!on && st >= 0) { runs.push([st, x]); st = -1; } }
+    const nextOpen = new Map(); for (const [a, b] of runs) { const key = a + ',' + b; if (open.has(key)) { const r = open.get(key); r[3] = z + 1; nextOpen.set(key, r); open.delete(key); } else { const r = [a, b, z, z + 1]; nextOpen.set(key, r); } }
+    for (const r of open.values()) rects.push(r); open.clear(); for (const [k, v] of nextOpen) open.set(k, v); }
+  for (const r of open.values()) rects.push(r);
+  const out = rects.filter(r => (r[1] - r[0]) * (r[3] - r[2]) >= 4).map(([a, b, c, e]) => [x0 + a, x0 + b, z0 + c, z0 + e]);
+  window.__GR = { G, paint, out }; return out; };
