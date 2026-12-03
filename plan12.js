@@ -123,18 +123,24 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
     for (let s = 0; s <= L; s += 1) for (let q = -w / 2 - 1; q <= w / 2 + 1; q += 1) { const k = G.at(x1 + ux * s - uz * q, z1 + uz * s + ux * q); if (k < 0) continue; if (G.hard[k]) hb++; if (G.gt[k] === 2) wb++; if (s < 3 && G.gt[k] === 3) startOK = true; }
     if (hb) prob.push(['hard', i, hb]); if (wb) prob.push(['water', i, wb]); if (!startOK && !opt.free?.includes(i)) prob.push(['start-not-on-road', i]); }
   for (const e of streets) paint(G, e, 3);
-  const keepIds = new Set(opt.keep || []), all = [];
-  for (const h of NEAR(d, 400)) if (!h.z && keepIds.has(h.id)) all.push(HF(d, h));
+  const sd = (p, e) => { const [x1, z1, x2, z2] = e, dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz; let t = ((p[0] - x1) * dx + (p[1] - z1) * dz) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - x1 - t * dx, p[1] - z1 - t * dz); };
+  const mine = NEAR(d, opt.near || 400).filter(h => !h.z && (!opt.town || h.t === opt.town)), keepIds = new Set(opt.keep || []), all = [], why = {};
+  if (!opt.keep) for (const h of mine) { const F = HF(d, h), [cx, cz] = LOC(d, h), k = G.at(cx, cz);
+    const ok = footOK(G, F, .8), hit = HIT(O, F), near = (k >= 0 && G.dr[k] <= 17) || streets.some(e => sd([cx, cz], e) <= e[4] / 2 + 10), ov = all.some(P => !rectsClear(F, P, 1.5)), out = (opt.drop || []).includes(h.id);
+    if (ok && !hit.length && near && !ov && !out) { keepIds.add(h.id); all.push(F); } else why[h.id] = [ok ? '' : 'grid', hit.join('+'), near ? '' : 'far', ov ? 'ov' : '', out ? 'drop' : ''].filter(Boolean).join(','); }
+  else for (const h of mine) if (keepIds.has(h.id)) all.push(HF(d, h));
   const spots = [], sp = opt.sp || 19, gap = opt.gap || 3;
   for (const [i, e] of streets.entries()) { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L, off = w / 2 + 1.6 + 6.25;
     for (let s = 9; s <= L - 6; s += sp) for (const side of [-1, 1]) { const cx = x1 + ux * s, cz = z1 + uz * s, x = cx - uz * off * side, z = cz + ux * off * side, yaw = Math.atan2(cx - x, cz - z);
       const C = corners(x, z, yaw, 12.5, 12.5); if (!all.every(P => rectsClear(C, P, gap))) continue; if (!footOK(G, C, 1.2)) continue; if (HIT(O, C).length) continue;
       all.push(C); spots.push({ x: +x.toFixed(1), z: +z.toFixed(1), y: +yaw.toFixed(3), st: i, s }); } }
-  window.__P = { d, G, streets, spots, prob };
+  const c0 = opt.c || [(d.box[0] + d.box[1]) / 2, (d.box[2] + d.box[3]) / 2]; spots.sort((a, b) => Math.hypot(a.x - c0[0], a.z - c0[1]) - Math.hypot(b.x - c0[0], b.z - c0[1]));
+  const movers = mine.filter(h => !keepIds.has(h.id)).sort((a, b) => a.id < b.id ? -1 : 1), assign = movers.map((h, i) => [h.id, spots[i] || null]);
+  window.__P = { d, G, streets, spots, prob, assign, why, keep: [...keepIds] };
   const marks = [];
   for (const [a, b, mg, k] of O.lines) marks.push({ p: [a, b], c: /river|canal|stream|drain|ditch/.test(k) ? '#39f' : k === 'rail' || k === 'transit' ? '#f0f' : '#fa0', lw: mg * 2 });
   for (const [P, k] of O.polys) marks.push({ p: P, c: k === 'water' ? '#39f' : '#0f0', lw: 2, close: 1 });
   for (const h of NEAR(d, 400)) marks.push({ p: HF(d, h), c: h.z ? '#0ff' : keepIds.has(h.id) ? '#ff0' : '#f80', lw: 2, close: 1 });
-  for (const s of spots) marks.push({ p: corners(s.x, s.z, s.y, 12.5, 12.5), c: '#f0f', lw: 2, close: 1 });
+  spots.forEach((s, i) => marks.push({ p: corners(s.x, s.z, s.y, 12.5, 12.5), c: i < movers.length ? '#f0f' : '#a6a', lw: i < movers.length ? 3 : 1, close: 1 }));
   SHOWG(G, marks); AXES(G);
-  return { prob, spots: spots.length }; };
+  return { prob, spots: spots.length, keep: keepIds.size, move: movers.length, why }; };
