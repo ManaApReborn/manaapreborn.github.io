@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12031303';
+const BUILD='12031501';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -535,7 +535,9 @@ function districtTowers(hall, tmpl) {
   const row = (n, r, off) => { const span = (A1 - A0) - (GAP[1] - GAP[0]), st = span / n; for (let i = 0; i < n; i++) { let a = A0 + st * (i + .5 + off); if (a > GAP[0]) a += GAP[1] - GAP[0]; angs.push([a, r]); } };
   row(13, 150, -.25); row(13, 196, .25);
   const glassM = GLASS.map(c => M(0xffffff, { map: win(c), roughness: .15, metalness: .35 }));
-  DISTS.forEach((d, i) => { if (!angs[i]) return; const [ad, r] = angs[i], a = ad * Math.PI / 180, x = Math.cos(a) * r, z = Math.sin(a) * r;
+  // Day 12: Nellore and Annamayya swap places in the arc (each tower keeps its own look)
+  const PI = DISTS.map((d, i) => i), SWP = [['Nellore', 'Annamayya']]; for (const [p, q] of SWP) { const a = DISTS.indexOf(p), b = DISTS.indexOf(q); if (a >= 0 && b >= 0) { PI[a] = b; PI[b] = a; } }
+  DISTS.forEach((d, i) => { if (!angs[PI[i]]) return; const [ad, r] = angs[PI[i]], a = ad * Math.PI / 180, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const grp = new Group(); grp.position.set(x, 0, z); grp.rotation.y = Math.atan2(-x, -z); root.add(grp);
     const ids = TWD[d] || [], n = 1 + ids.length, short = SHORT[d] || d.toUpperCase(); TWP.push({ d, short, x, z, n, ids });
     box(22, .6, 22, mat.walk, 0, .3, 0, grp); box(19, 1.2, 19, mat.stone, 0, .6, 0, grp);
