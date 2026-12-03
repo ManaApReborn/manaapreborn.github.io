@@ -1,0 +1,97 @@
+// Day 12 town planner. Paste into the live site tab (needs OBS/HIT/corners from t11.js first).
+// P12(design) -> { stubs, ext roads, house spots, bad existing houses } in design-local metres (x east, z south)
+(() => {
+const _inR=(p,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
+const _sd=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+window.rectsClear=(A,B,g)=>{if(A.some(p=>_inR(p,B))||B.some(p=>_inR(p,A)))return false;for(const p of A)for(let i=0;i<4;i++)if(_sd(p,B[i],B[(i+1)%4])<g)return false;for(const p of B)for(let i=0;i<4;i++)if(_sd(p,A[i],A[(i+1)%4])<g)return false;return true;};
+const isLeaf = c => c.g > c.r * 1.15 && c.g > c.b * 1.15;
+const TRUNK = new Set(['7a5536', '7a4a2a', '8a5a3b', '7a5a3c', '6b4a2b']);
+const roadCol = (c, hx) => { if (hx === 'f4f1e4') return true; const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b), l = (mx + mn) / 2; return l < .42 && (mx - mn) < .09; };
+const WALK = c => { const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return mx > .7 && (mx - mn) < .2 && !isLeaf(c); };
+// 1 m grid of the loaded town scene, ignoring the meshes our own ext roads added (they are rebuilt)
+window.GRID2 = (d, extOld = []) => {
+  const T = __map.getLayer('houses3d').implementation.towns[d.slug]; if (!T || !T.sc) return null; const sc = T.sc; sc.updateMatrixWorld(true);
+  const PAD = 200, [bx0, bx1, bz0, bz1] = d.box, x0 = Math.floor(bx0) - PAD, z0 = Math.floor(bz0) - PAD, W = Math.ceil(bx1 - bx0) + 2 * PAD, H = Math.ceil(bz1 - bz0) + 2 * PAD;
+  const gt = new Uint8Array(W * H), gy = new Float32Array(W * H).fill(-9), hard = new Uint8Array(W * H), tree = new Uint8Array(W * H);
+  const M = new sc.matrix.constructor(), v = [0, 0, 0].map(() => new sc.position.constructor());
+  const tri = (mw, geo, cb) => { const p = geo.attributes.position, ix = geo.index, n = ix ? ix.count : p.count;
+    for (let i = 0; i < n; i += 3) { for (let k = 0; k < 3; k++) { const j = ix ? ix.getX(i + k) : i + k; v[k].fromBufferAttribute(p, j).applyMatrix4(mw); } cb(v[0], v[1], v[2]); } };
+  const fill = (a, b, c, f) => { const mnx = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x) - x0)), mxx = Math.min(W - 1, Math.ceil(Math.max(a.x, b.x, c.x) - x0)),
+      mnz = Math.max(0, Math.floor(Math.min(a.z, b.z, c.z) - z0)), mxz = Math.min(H - 1, Math.ceil(Math.max(a.z, b.z, c.z) - z0)); const ar = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+    for (let zi = mnz; zi <= mxz; zi++) for (let xi = mnx; xi <= mxx; xi++) { const px = x0 + xi + .5, pz = z0 + zi + .5; if (Math.abs(ar) < 1e-6) { f(zi * W + xi); continue; }
+      const w0 = ((b.x - px) * (c.z - pz) - (c.x - px) * (b.z - pz)) / ar, w1 = ((c.x - px) * (a.z - pz) - (a.x - px) * (c.z - pz)) / ar, w2 = 1 - w0 - w1; if (w0 >= -.05 && w1 >= -.05 && w2 >= -.05) f(zi * W + xi); } };
+  const objs = [];
+  sc.traverse(o => { if (!o.isMesh || !o.visible || !o.geometry || !o.material || !o.material.color || o.userData.ext12) return; o.geometry.computeBoundingBox();
+    const hx = o.material.color.getHexString(), col = o.material.color, list = [];
+    if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const e = M.elements; if (e[0] === 0 && e[5] === 0 && e[10] === 0) continue; list.push(M.clone().premultiply(o.matrixWorld)); } else list.push(o.matrixWorld);
+    for (const mw of list) { const b = o.geometry.boundingBox.clone().applyMatrix4(mw);
+      if (b.max.y - b.min.y < .6 && b.max.y < 2.5) { const t = roadCol(col, hx) ? 3 : (col.b > col.r * 1.2 && col.b > col.g ? 2 : WALK(col) ? 4 : 1), y = b.max.y + (t === 3 ? 1 : 0);
+        tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (y >= gy[k]) { gy[k] = y; gt[k] = t; } })); continue; }
+      const dx = b.max.x - b.min.x, dz = b.max.z - b.min.z, isT = (isLeaf(col) || TRUNK.has(hx)) && Math.max(dx, dz) < 26;
+      if (!isT) objs.push([b.min.x, b.max.x, b.min.z, b.max.z, b.max.y]);
+      tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (isT) tree[k] = 1; else hard[k] = 1; })); } });
+  // remove the old ext avenues from the road layer (they will be rebuilt, connected)
+  for (const [x1, z1, x2, z2, w] of extOld) { const L = Math.hypot(x2 - x1, z2 - z1), ux = (x2 - x1) / L, uz = (z2 - z1) / L;
+    for (let s = 6; s <= L + 2; s += .5) for (let q = -(w / 2 + 2); q <= w / 2 + 2; q += .5) { const x = x1 + ux * s - uz * q, z = z1 + uz * s + ux * q, xi = Math.floor(x - x0), zi = Math.floor(z - z0);
+      if (xi >= 0 && zi >= 0 && xi < W && zi < H) { const k = zi * W + xi; if (gt[k] === 3 || gt[k] === 4) gt[k] = 1; } } }
+  const G = { d, x0, z0, W, H, gt, hard, tree, objs }; G.at = (x, z) => { const xi = Math.floor(x - x0), zi = Math.floor(z - z0); return (xi < 0 || zi < 0 || xi >= W || zi >= H) ? -1 : zi * W + xi; };
+  // distance to nearest road cell
+  const dr = new Float32Array(W * H).fill(1e9), ri = new Int32Array(W * H).fill(-1), q = [];
+  for (let k = 0; k < W * H; k++) if (gt[k] === 3) { dr[k] = 0; ri[k] = k; q.push(k); }
+  for (let h = 0; h < q.length; h++) { const k = q[h], x = k % W, z = (k / W) | 0, rx = ri[k] % W, rz = (ri[k] / W) | 0;
+    for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = x + ax, nz = z + az; if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue; const n = nz * W + nx;
+      const dd = Math.hypot(nx - rx, nz - rz); if (dd < dr[n] - .01 && dd < 60) { dr[n] = dd; ri[n] = ri[k]; q.push(n); } } }
+  G.dr = dr; G.ri = ri; window.__G2 = G; return G;
+};
+// skeleton (Zhang-Suen) of the road mask -> dead-end endpoints on the outside of the network
+window.STUBS = (G) => { const { W, H, gt, x0, z0 } = G; const S = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) S[k] = gt[k] === 3 ? 1 : 0;
+  // close tiny gaps (dashes, joins)
+  const N8 = (k) => { const x = k % W; return [k - W, k - W + 1, k + 1, k + W + 1, k + W, k + W - 1, k - 1, k - W - 1].map((n, i) => ((x === 0 && (i >= 5)) || (x === W - 1 && (i >= 1 && i <= 3))) ? 0 : (S[n] || 0)); };
+  let ch = true, it = 0;
+  while (ch && it < 60) { ch = false; it++;
+    for (const step of [0, 1]) { const del = [];
+      for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) { const k = z * W + x; if (!S[k]) continue; const p = N8(k), B = p.reduce((a, b) => a + b, 0); if (B < 2 || B > 6) continue;
+        let A = 0; for (let i = 0; i < 8; i++) if (!p[i] && p[(i + 1) % 8]) A++; if (A !== 1) continue;
+        if (step === 0 ? (p[0] * p[2] * p[4] || p[2] * p[4] * p[6]) : (p[0] * p[2] * p[6] || p[0] * p[4] * p[6])) continue; del.push(k); }
+      for (const k of del) S[k] = 0; if (del.length) ch = true; } }
+  const ends = [];
+  for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) { const k = z * W + x; if (!S[k]) continue; const p = N8(k); if (p.reduce((a, b) => a + b, 0) !== 1) continue;
+    // walk back ~14 px to get the direction
+    let cur = k, prev = -1, path = [k];
+    for (let s = 0; s < 14; s++) { const nb = [cur - W, cur - W + 1, cur + 1, cur + W + 1, cur + W, cur + W - 1, cur - 1, cur - W - 1].filter(n => n !== prev && S[n] && !path.includes(n)); if (!nb.length) break; prev = cur; cur = nb[0]; path.push(cur); }
+    if (path.length < 10) continue;
+    const ex = x0 + x + .5, ez = z0 + z + .5, bx = x0 + cur % W + .5, bz = z0 + ((cur / W) | 0) + .5, L = Math.hypot(ex - bx, ez - bz); if (L < 5) continue;
+    let ux = (ex - bx) / L, uz = (ez - bz) / L;
+    // snap to 0/45/90 deg when close (grid cities)
+    const a = Math.atan2(uz, ux), sn = Math.round(a / (Math.PI / 4)) * (Math.PI / 4); if (Math.abs(a - sn) < .12) { ux = Math.cos(sn); uz = Math.sin(sn); }
+    // road width: perpendicular run of road cells at 4 m back
+    let w = 0; for (let q = -12; q <= 12; q += .5) { const kk = G.at(ex - ux * 4 - uz * q, ez - uz * 4 + ux * q); if (kk >= 0 && gt[kk] === 3) w += .5; }
+    // dead end on the outside: no road cell ahead within 70 m (±18 m lateral)
+    let open = true; for (let s = 4; s <= 70 && open; s += 2) for (let q = -18; q <= 18; q += 3) { const kk = G.at(ex + ux * s - uz * q, ez + uz * s + ux * q); if (kk >= 0 && gt[kk] === 3) { open = false; break; } }
+    if (!open) continue; ends.push({ x: +ex.toFixed(1), z: +ez.toFixed(1), ux: +ux.toFixed(3), uz: +uz.toFixed(3), w: Math.max(7, Math.min(14, w)) }); }
+  // merge endpoints closer than 14 m (double-line roads)
+  const out = []; for (const e of ends) { const m = out.find(o => Math.hypot(o.x - e.x, o.z - e.z) < 14); if (!m) out.push(e); }
+  return out; };
+// is a footprint (corners, local metres) free in the town grid? trees are allowed (they get moved)
+const footOK = (G, C, roadGap = 1.5) => { const xs = C.map(p => p[0]), zs = C.map(p => p[1]); const [a, b, c] = C;
+  const ex = [b[0] - a[0], b[1] - a[1]], ez = [c[0] - b[0], c[1] - b[1]], Lx = Math.hypot(...ex), Lz = Math.hypot(...ez);
+  for (let x = Math.floor(Math.min(...xs)) - 2; x <= Math.max(...xs) + 2; x++) for (let z = Math.floor(Math.min(...zs)) - 2; z <= Math.max(...zs) + 2; z++) {
+    const px = x + .5 - a[0], pz = z + .5 - a[1], s = (px * ex[0] + pz * ex[1]) / Lx, t = (px * ez[0] + pz * ez[1]) / Lz;
+    if (s < -roadGap || s > Lx + roadGap || t < -roadGap || t > Lz + roadGap) continue; const k = G.at(x + .5, z + .5); if (k < 0) return false;
+    const inside = s >= 0 && s <= Lx && t >= 0 && t <= Lz; if (G.gt[k] === 3 || G.gt[k] === 2) return false; if (inside && G.hard[k]) return false; }
+  return true; };
+window.footOK = footOK;
+// extend one stub: returns { ext:[x1,z1,x2,z2,w], spots:[{x,z,y}], cor:[...] }
+window.EXTEND = (G, st, O, taken, opt = {}) => { const Lmax = opt.Lmax || 160, sp = 22, off = st.w / 2 + 2 + 6.25 + .75, spots = [];
+  let L = 0;
+  for (let s = 2; s <= Lmax; s += 2) { const x = st.x + st.ux * s, z = st.z + st.uz * s, y = Math.atan2(st.ux, st.uz); const R = corners(x, z, y, st.w + 3, 2.5);
+    if (HIT(O, R).length) break; let bad = false; for (const [px, pz] of R) { const k = G.at(px, pz); if (k < 0 || G.hard[k] || G.gt[k] === 2 || (s > 10 && G.gt[k] === 3)) bad = true; } if (bad) break; L = s; }
+  if (L < 20) return null;
+  const all = taken.slice(); let last = 0;
+  for (let s = 12; s <= L - 6; s += sp) for (const side of [-1, 1]) { const x = st.x + st.ux * s - st.uz * off * side, z = st.z + st.uz * s + st.ux * off * side, yaw = Math.atan2(st.x + st.ux * s - x, st.z + st.uz * s - z);
+    const C = corners(x, z, yaw, 12.5, 12.5); if (!all.every(P => rectsClear(C, P, 8))) continue; if (!footOK(G, C)) continue; if (HIT(O, C).length) continue;
+    all.push(C); spots.push({ x: +x.toFixed(1), z: +z.toFixed(1), y: +yaw.toFixed(3), s }); last = Math.max(last, s); }
+  const end = Math.min(L, Math.max(last + 10, opt.minLen || 0)); if (end < 20) return null;
+  const ext = [st.x - st.ux * 2, st.z - st.uz * 2, st.x + st.ux * end, st.z + st.uz * end, st.w].map(v => +(+v).toFixed(1));
+  return { ext, spots, len: end }; };
+})(); 'P12 ok'
