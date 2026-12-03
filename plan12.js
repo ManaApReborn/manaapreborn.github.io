@@ -27,7 +27,7 @@ window.GRID2 = (d, extOld = []) => {
     for (const mw of list) { const b = o.geometry.boundingBox.clone().applyMatrix4(mw);
       if (b.max.y - b.min.y < .6 && b.max.y < 2.5) { const t = roadCol(col, hx) ? 3 : (col.b > col.r * 1.2 && col.b > col.g ? 2 : WALK(col) ? 4 : 1), y = b.max.y + (t === 3 ? 1 : 0);
         tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (y >= gy[k]) { gy[k] = y; gt[k] = t; } })); continue; }
-      const dx = b.max.x - b.min.x, dz = b.max.z - b.min.z, isT = (isLeaf(col) || TRUNK.has(hx)) && Math.max(dx, dz) < 26;
+      const dx = b.max.x - b.min.x, dz = b.max.z - b.min.z, isT = ((isLeaf(col) || TRUNK.has(hx)) && Math.max(dx, dz) < 26) || (Math.max(dx, dz) <= 6 && b.max.y <= 9);
       if (!isT) objs.push([b.min.x, b.max.x, b.min.z, b.max.z, b.max.y]);
       tri(mw, o.geometry, (a, bb, c) => fill(a, bb, c, k => { if (isT) tree[k] = 1; else hard[k] = 1; })); } });
   // remove the old ext avenues from the road layer (they will be rebuilt, connected)
