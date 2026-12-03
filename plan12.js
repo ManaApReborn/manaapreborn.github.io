@@ -181,9 +181,13 @@ window.AUTOFIX = async (d, m = 1) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G 
     for (let st = .5; st <= 9 && !best; st += .5) for (let a = 0; a < 16; a++) { const dx = Math.cos(a * Math.PI / 8) * st, dz = Math.sin(a * Math.PI / 8) * st, P = l.P.map(([x, z]) => [x + dx, z + dz]);
       if (cellsIn(G, P, m, k => G.gt[k] === 3 || G.gt[k] === 2 || (G.hard[k] && !own.has(k)))) continue;
       if (HIT(O, P).length) continue; if (L.some((o, j) => j !== i && !rectsClear(P, o.P, 1))) continue; best = [dx, dz]; break; }
+    let kk = 1;
+    if (!best) { const cx = (l.bb[0] + l.bb[1]) / 2, cz = (l.bb[2] + l.bb[3]) / 2;
+      for (let k = .95; k >= .6 && !best; k -= .05) for (let st = 0; st <= 3 && !best; st += .5) for (let a = 0; a < (st ? 16 : 1); a++) { const dx = Math.cos(a * Math.PI / 8) * st, dz = Math.sin(a * Math.PI / 8) * st, P = l.P.map(([x, z]) => [cx + (x - cx) * k + dx, cz + (z - cz) * k + dz]);
+        if (cellsIn(G, P, m, q => G.gt[q] === 3 || G.gt[q] === 2 || (G.hard[q] && !own.has(q)))) continue; if (HIT(O, P).length) continue; if (L.some((o, j) => j !== i && !rectsClear(P, o.P, .8))) continue; best = [dx, dz]; kk = +k.toFixed(2); break; } }
     if (!best) { res.fail.push([+l.cx.toFixed(1), +l.cz.toFixed(1)]); return; }
     const j = hc.findIndex(([x, z]) => Math.hypot(x - l.cx, z - l.cz) < 3.5);
     if (j >= 0) { const h = hs[j]; res.moves.push([h.id, +(hc[j][0] + best[0]).toFixed(1), +(hc[j][1] + best[1]).toFixed(1), +(h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2).toFixed(3)]); }
-    else res.mv.push([...l.bb.map((v, q) => +(v + (q % 2 ? .4 : -.4)).toFixed(1)), +best[0].toFixed(1), +best[1].toFixed(1)]);
-    l.P = l.P.map(([x, z]) => [x + best[0], z + best[1]]); });
+    else res.mv.push([...l.bb.map((v, q) => +(v + (q % 2 ? .4 : -.4)).toFixed(1)), +best[0].toFixed(1), +best[1].toFixed(1), kk]);
+    { const cx = (l.bb[0] + l.bb[1]) / 2, cz = (l.bb[2] + l.bb[3]) / 2; l.P = l.P.map(([x, z]) => [cx + (x - cx) * kk + best[0], cz + (z - cz) * kk + best[1]]); } });
   return res; };
