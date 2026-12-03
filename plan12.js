@@ -131,7 +131,7 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
       for (let m = .5; m <= 3.5 && !best; m += .5) for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]]) { const C = corners(cx + ax * m, cz + az * m, yy, h.dx ? 30 : 12.5, h.dx ? 24 : 12.5);
         if (footOK(G, C, opt.kg ?? .3) && !HIT(O, C).length && all.every(P => rectsClear(C, P, 1.5))) { best = [cx + ax * m, cz + az * m, yy, C]; break; } }
       if (best) { F = best[3]; cx = best[0]; cz = best[1]; k = G.at(cx, cz); nudge[h.id] = [+cx.toFixed(1), +cz.toFixed(1), +best[2].toFixed(3)]; } }
-    const ok = footOK(G, F, opt.kg ?? .3), hit = HIT(O, F), near = (k >= 0 && G.dr[k] <= 17) || streets.some(e => sd([cx, cz], e) <= e[4] / 2 + 10), ov = all.some(P => !rectsClear(F, P, 1.5)), out = (opt.drop || []).includes(h.id);
+    const ok = footOK(G, F, opt.kg ?? .3), hit = HIT(O, F), near = (k >= 0 && G.dr[k] <= 17) || streets.some(e => sd([cx, cz], e) <= e[4] / 2 + (h.dx ? 17 : 10)), ov = all.some(P => !rectsClear(F, P, 1.5)), out = (opt.drop || []).includes(h.id);
     if (ok && !hit.length && near && !ov && !out) { keepIds.add(h.id); all.push(F); } else why[h.id] = [ok ? '' : 'grid', hit.join('+'), near ? '' : 'far', ov ? 'ov' : '', out ? 'drop' : ''].filter(Boolean).join(','); }
   else for (const h of mine) if (keepIds.has(h.id)) all.push(HF(d, h));
   for (const h of NEAR(d, (opt.near || 400) + 60)) if (!h.z && !mine.includes(h)) all.push(HF(d, h));
@@ -141,13 +141,13 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
       const C = corners(x, z, yaw, 12.5, 12.5); if (!all.every(P => rectsClear(C, P, gap))) continue; if (!footOK(G, C, 1.2)) continue; if (HIT(O, C).length) continue;
       all.push(C); spots.push({ x: +x.toFixed(1), z: +z.toFixed(1), y: +yaw.toFixed(3), st: i, s }); } }
   const c0 = opt.c || [(d.box[0] + d.box[1]) / 2, (d.box[2] + d.box[3]) / 2]; spots.sort((a, b) => Math.hypot(a.x - c0[0], a.z - c0[1]) - Math.hypot(b.x - c0[0], b.z - c0[1]));
-  const movers = mine.filter(h => !keepIds.has(h.id)).sort((a, b) => a.id < b.id ? -1 : 1), assign = movers.map((h, i) => [h.id, spots[i] || null]);
+  const dxBad = mine.filter(h => h.dx && !keepIds.has(h.id)).map(h => h.id), movers = mine.filter(h => !keepIds.has(h.id) && !h.dx).sort((a, b) => a.id < b.id ? -1 : 1), assign = movers.map((h, i) => [h.id, spots[i] || null]);
   for (const id in nudge) if (!keepIds.has(id)) delete nudge[id];
-  window.__P = { d, G, streets, spots, prob, assign, why, keep: [...keepIds], nudge };
+  window.__P = { d, G, streets, spots, prob, assign, dxBad, why, keep: [...keepIds], nudge };
   const marks = [];
   for (const [a, b, mg, k] of O.lines) marks.push({ p: [a, b], c: /river|canal|stream|drain|ditch/.test(k) ? '#39f' : k === 'rail' || k === 'transit' ? '#f0f' : '#fa0', lw: mg * 2 });
   for (const [P, k] of O.polys) marks.push({ p: P, c: k === 'water' ? '#39f' : '#0f0', lw: 2, close: 1 });
   for (const h of NEAR(d, 400)) marks.push({ p: HF(d, h), c: h.z ? '#0ff' : keepIds.has(h.id) ? '#ff0' : '#f80', lw: 2, close: 1 });
   spots.forEach((s, i) => marks.push({ p: corners(s.x, s.z, s.y, 12.5, 12.5), c: i < movers.length ? '#f0f' : '#a6a', lw: i < movers.length ? 3 : 1, close: 1 }));
   SHOWG(G, marks); AXES(G);
-  return { prob, spots: spots.length, keep: keepIds.size, move: movers.length, nudge: Object.keys(nudge).length, why }; };
+  return { prob, spots: spots.length, keep: keepIds.size, move: movers.length, dxBad, nudge: Object.keys(nudge).length, why }; };
