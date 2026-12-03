@@ -174,7 +174,7 @@ const cellsIn = (G, P, m, test) => { const [a, b, c] = P, ex = [b[0] - a[0], b[1
   for (let x = Math.floor(Math.min(...xs) - m - 1); x <= Math.max(...xs) + m + 1; x += .5) for (let z = Math.floor(Math.min(...zs) - m - 1); z <= Math.max(...zs) + m + 1; z += .5) { const px = x - a[0], pz = z - a[1], s = (px * ex[0] + pz * ex[1]) / Lx, t = (px * ez[0] + pz * ez[1]) / Lz;
     if (s < -m || s > Lx + m || t < -m || t > Lz + m) continue; const k = G.at(x, z); if (k >= 0 && test(k)) n++; } return n; };
 window.AUTOFIX = async (d, m = 1) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G = GRID2(d, []); const O = await OBS(d.lat, d.lng, 15); const L = LAWNS(d);
-  const hs = NEAR(d, 450).filter(h => !h.z), hc = hs.map(h => LOC(d, h)); const res = { fix: [], moves: [], fail: [], n: L.length, bad: 0 };
+  const hs = NEAR(d, 450).filter(h => !h.z), hc = hs.map(h => LOC(d, h)); const res = { mv: [], moves: [], fail: [], n: L.length, bad: 0 };
   L.forEach((l, i) => { if (!cellsIn(G, l.P, m, k => G.gt[k] === 3)) return; res.bad++;
     const own = new Set(); { const [a, b, c] = l.P; cellsIn(G, l.P, 1.5, k => { own.add(k); return false; }); }
     let best = null;
@@ -184,6 +184,6 @@ window.AUTOFIX = async (d, m = 1) => { await GO(d.d, 16.4, 0, 0, 0, 0); const G 
     if (!best) { res.fail.push([+l.cx.toFixed(1), +l.cz.toFixed(1)]); return; }
     const j = hc.findIndex(([x, z]) => Math.hypot(x - l.cx, z - l.cz) < 3.5);
     if (j >= 0) { const h = hs[j]; res.moves.push([h.id, +(hc[j][0] + best[0]).toFixed(1), +(hc[j][1] + best[1]).toFixed(1), +(h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2).toFixed(3)]); }
-    else res.fix.push([...l.bb.map((v, q) => +(v + (q % 2 ? .4 : -.4)).toFixed(1)), 1, +best[0].toFixed(1), +best[1].toFixed(1), 0, .3]);
+    else res.mv.push([...l.bb.map((v, q) => +(v + (q % 2 ? .4 : -.4)).toFixed(1)), +best[0].toFixed(1), +best[1].toFixed(1)]);
     l.P = l.P.map(([x, z]) => [x + best[0], z + best[1]]); });
   return res; };
