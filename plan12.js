@@ -11,7 +11,7 @@ const WALK = c => { const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, 
 // 1 m grid of the loaded town scene, ignoring the meshes our own ext roads added (they are rebuilt)
 window.GRID2 = (d, extOld = []) => {
   const T = __map.getLayer('houses3d').implementation.towns[d.slug]; if (!T || !T.sc) return null; const sc = T.sc; sc.updateMatrixWorld(true);
-  const PAD = 200, [bx0, bx1, bz0, bz1] = d.box, x0 = Math.floor(bx0) - PAD, z0 = Math.floor(bz0) - PAD, W = Math.ceil(bx1 - bx0) + 2 * PAD, H = Math.ceil(bz1 - bz0) + 2 * PAD;
+  const PAD = 260, [bx0, bx1, bz0, bz1] = d.box, x0 = Math.floor(bx0) - PAD, z0 = Math.floor(bz0) - PAD, W = Math.ceil(bx1 - bx0) + 2 * PAD, H = Math.ceil(bz1 - bz0) + 2 * PAD;
   const gt = new Uint8Array(W * H), gy = new Float32Array(W * H).fill(-9), hard = new Uint8Array(W * H), tree = new Uint8Array(W * H);
   const M = new sc.matrix.constructor(), v = [0, 0, 0].map(() => new sc.position.constructor());
   const tri = (mw, geo, cb) => { const p = geo.attributes.position, ix = geo.index, n = ix ? ix.count : p.count;
@@ -125,7 +125,12 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
   for (const e of streets) paint(G, e, 3);
   const sd = (p, e) => { const [x1, z1, x2, z2] = e, dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz; let t = ((p[0] - x1) * dx + (p[1] - z1) * dz) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - x1 - t * dx, p[1] - z1 - t * dz); };
   const mine = NEAR(d, opt.near || 400).filter(h => !h.z && (!opt.town || h.t === opt.town)), keepIds = new Set(opt.keep || []), all = [], why = {};
-  if (!opt.keep) for (const h of mine) { const F = HF(d, h), [cx, cz] = LOC(d, h), k = G.at(cx, cz);
+  const nudge = {};
+  if (!opt.keep) for (const h of mine) { let F = HF(d, h), [cx, cz] = LOC(d, h), k = G.at(cx, cz);
+    if (!footOK(G, F, opt.kg ?? .3) && !HIT(O, F).length) { const yy = h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2; let best = null;
+      for (let m = .5; m <= 3.5 && !best; m += .5) for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [.7, -.7], [-.7, .7], [-.7, -.7]]) { const C = corners(cx + ax * m, cz + az * m, yy, h.dx ? 30 : 12.5, h.dx ? 24 : 12.5);
+        if (footOK(G, C, opt.kg ?? .3) && !HIT(O, C).length && all.every(P => rectsClear(C, P, 1.5))) { best = [cx + ax * m, cz + az * m, yy, C]; break; } }
+      if (best) { F = best[3]; cx = best[0]; cz = best[1]; k = G.at(cx, cz); nudge[h.id] = [+cx.toFixed(1), +cz.toFixed(1), +best[2].toFixed(3)]; } }
     const ok = footOK(G, F, opt.kg ?? .3), hit = HIT(O, F), near = (k >= 0 && G.dr[k] <= 17) || streets.some(e => sd([cx, cz], e) <= e[4] / 2 + 10), ov = all.some(P => !rectsClear(F, P, 1.5)), out = (opt.drop || []).includes(h.id);
     if (ok && !hit.length && near && !ov && !out) { keepIds.add(h.id); all.push(F); } else why[h.id] = [ok ? '' : 'grid', hit.join('+'), near ? '' : 'far', ov ? 'ov' : '', out ? 'drop' : ''].filter(Boolean).join(','); }
   else for (const h of mine) if (keepIds.has(h.id)) all.push(HF(d, h));
@@ -137,11 +142,12 @@ window.PLAN = async (name, streets, opt = {}) => { const d = __D.designs.find(x 
       all.push(C); spots.push({ x: +x.toFixed(1), z: +z.toFixed(1), y: +yaw.toFixed(3), st: i, s }); } }
   const c0 = opt.c || [(d.box[0] + d.box[1]) / 2, (d.box[2] + d.box[3]) / 2]; spots.sort((a, b) => Math.hypot(a.x - c0[0], a.z - c0[1]) - Math.hypot(b.x - c0[0], b.z - c0[1]));
   const movers = mine.filter(h => !keepIds.has(h.id)).sort((a, b) => a.id < b.id ? -1 : 1), assign = movers.map((h, i) => [h.id, spots[i] || null]);
-  window.__P = { d, G, streets, spots, prob, assign, why, keep: [...keepIds] };
+  for (const id in nudge) if (!keepIds.has(id)) delete nudge[id];
+  window.__P = { d, G, streets, spots, prob, assign, why, keep: [...keepIds], nudge };
   const marks = [];
   for (const [a, b, mg, k] of O.lines) marks.push({ p: [a, b], c: /river|canal|stream|drain|ditch/.test(k) ? '#39f' : k === 'rail' || k === 'transit' ? '#f0f' : '#fa0', lw: mg * 2 });
   for (const [P, k] of O.polys) marks.push({ p: P, c: k === 'water' ? '#39f' : '#0f0', lw: 2, close: 1 });
   for (const h of NEAR(d, 400)) marks.push({ p: HF(d, h), c: h.z ? '#0ff' : keepIds.has(h.id) ? '#ff0' : '#f80', lw: 2, close: 1 });
   spots.forEach((s, i) => marks.push({ p: corners(s.x, s.z, s.y, 12.5, 12.5), c: i < movers.length ? '#f0f' : '#a6a', lw: i < movers.length ? 3 : 1, close: 1 }));
   SHOWG(G, marks); AXES(G);
-  return { prob, spots: spots.length, keep: keepIds.size, move: movers.length, why }; };
+  return { prob, spots: spots.length, keep: keepIds.size, move: movers.length, nudge: Object.keys(nudge).length, why }; };
