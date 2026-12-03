@@ -4,7 +4,7 @@
 const _inR=(p,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
 const _sd=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
 window.rectsClear=(A,B,g)=>{if(A.some(p=>_inR(p,B))||B.some(p=>_inR(p,A)))return false;for(const p of A)for(let i=0;i<4;i++)if(_sd(p,B[i],B[(i+1)%4])<g)return false;for(const p of B)for(let i=0;i<4;i++)if(_sd(p,A[i],A[(i+1)%4])<g)return false;return true;};
-const isLeaf = c => c.g > c.r * 1.15 && c.g > c.b * 1.15;
+const isLeaf = c => (c.g > c.r * 1.15 && c.g > c.b * 1.15) || (c.g > c.r * 1.05 && c.g > c.b * 1.3) || (c.r >= c.g && c.g >= c.b && c.r > .3 && c.r < .66 && c.r - c.b > .12 && c.r - c.b < .4);
 const TRUNK = new Set(['7a5536', '7a4a2a', '8a5a3b', '7a5a3c', '6b4a2b']);
 const roadCol = (c, hx) => { if (hx === 'f4f1e4') return true; const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b), l = (mx + mn) / 2; return l < .42 && (mx - mn) < .09; };
 const WALK = c => { const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return mx > .7 && (mx - mn) < .2 && !isLeaf(c); };
