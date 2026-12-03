@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12031213';
+const BUILD='12031215';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -415,10 +415,10 @@ function cutMerged(m, B) { const p = m.geometry.attributes.position, ix = m.geom
 // Day 12: a landmark wider than its block (design.fix [x0,x1,z0,z1,scale]) is shrunk about the block centre so it stays off the roads
 function shrinkIn(root, fix) { root.updateMatrixWorld(true); const M = new THREE.Matrix4(), c = new THREE.Vector3(), Q = new THREE.Mesh().quaternion;
   // [x0,x1,z0,z1, scale, shiftX, shiftZ, rotY]: objects centred in the box are scaled/rotated about the box centre (ground stays at y=0)
-  for (const [x0, x1, z0, z1, k, sx = 0, sz = 0, rot = 0] of fix) { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ms = [];
+  for (const [x0, x1, z0, z1, k, sx = 0, sz = 0, rot = 0, tol = 2] of fix) { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ms = [];
     const T = new THREE.Matrix4().makeTranslation(cx + sx, 0, cz + sz).multiply(new THREE.Matrix4().makeRotationY(rot)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-cx, 0, -cz));
     root.traverse(m => { if (m.isMesh && m.geometry && !(m.material && m.material.color && ['f4f1e4', '4b4e57', '474a52'].includes(m.material.color.getHexString()))) ms.push(m); }); // road surface + lane dashes never move
-    const inBox = mw => { const b = m0.geometry.boundingBox.clone().applyMatrix4(mw); return b.min.x > x0 - 2 && b.max.x < x1 + 2 && b.min.z > z0 - 2 && b.max.z < z1 + 2; }; // only pieces lying wholly inside the box (never the long road strips around it)
+    const inBox = mw => { const b = m0.geometry.boundingBox.clone().applyMatrix4(mw); return b.min.x > x0 - tol && b.max.x < x1 + tol && b.min.z > z0 - tol && b.max.z < z1 + tol; }; // only pieces lying wholly inside the box (never the long road strips around it)
     let m0 = null;
     for (const m of ms) { m0 = m; m.geometry.computeBoundingBox(); m.updateMatrixWorld(true);
       if (m.isInstancedMesh) { const W = m.matrixWorld, Wi = W.clone().invert(); let ch = false;
@@ -427,6 +427,24 @@ function shrinkIn(root, fix) { root.updateMatrixWorld(true); const M = new THREE
       if (!inBox(m.matrixWorld)) continue;
       const nw = T.clone().multiply(m.matrixWorld), pl = m.parent ? m.parent.matrixWorld.clone().invert().multiply(nw) : nw;
       pl.decompose(m.position, m.quaternion, m.scale); m.updateMatrixWorld(true); } }
+  root.updateMatrixWorld(true); }
+
+// Day 12: baked houses that touch a road are slid off it (design.mv [x0,x1,z0,z1,dx,dz] = compound box + shift).
+// instanced parts move by their centre, whole meshes inside the box move, merged meshes move only their vertices inside the box
+function moveIn(root, mv) { root.updateMatrixWorld(true); const M = new THREE.Matrix4(), c = new THREE.Vector3(), v = new THREE.Vector3(), ms = [];
+  root.traverse(m => { if (m.isMesh && m.geometry && !(m.material && m.material.color && ['f4f1e4', '4b4e57', '474a52'].includes(m.material.color.getHexString()))) ms.push(m); });
+  for (const m of ms) { m.geometry.computeBoundingBox(); const gb = m.geometry.boundingBox;
+    if (m.isInstancedMesh) { const W = m.matrixWorld, Wi = W.clone().invert(); let ch = false;
+      for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const wm = W.clone().multiply(M), b = gb.clone().applyMatrix4(wm); b.getCenter(c); if (b.max.y - b.min.y < .6 && b.max.y < 2.5 && Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > 16) continue;
+        const r = mv.find(r => c.x > r[0] && c.x < r[1] && c.z > r[2] && c.z < r[3]); if (!r) continue; const T = new THREE.Matrix4().makeTranslation(r[4], 0, r[5]); m.setMatrixAt(i, Wi.clone().multiply(T).multiply(wm)); ch = true; }
+      if (ch) { m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; } continue; }
+    const b = gb.clone().applyMatrix4(m.matrixWorld); if (b.max.y - b.min.y < .6 && b.max.y < 2.5 && Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > 16) continue; // big ground plates stay
+    const whole = mv.find(r => b.min.x > r[0] - .3 && b.max.x < r[1] + .3 && b.min.z > r[2] - .3 && b.max.z < r[3] + .3);
+    if (whole) { const n = m.getWorldPosition(new THREE.Vector3()); n.x += whole[4]; n.z += whole[5]; if (m.parent) m.position.copy(m.parent.worldToLocal(n)); m.updateMatrixWorld(true); continue; }
+    if (!mv.some(r => b.max.x > r[0] && b.min.x < r[1] && b.max.z > r[2] && b.min.z < r[3])) continue;
+    const p = m.geometry.attributes.position, Wi = m.matrixWorld.clone().invert(); let ch = false;
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); const r = mv.find(r => v.x > r[0] - 1.2 && v.x < r[1] + 1.2 && v.z > r[2] - 1.2 && v.z < r[3] + 1.2); if (!r) continue; v.x += r[4]; v.z += r[5]; v.applyMatrix4(Wi); p.setXYZ(i, v.x, v.y, v.z); ch = true; }
+    if (ch) { p.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); m.frustumCulled = false; } }
   root.updateMatrixWorld(true); }
 // city growth: a park block that gets houses (design.pk rects, metres) has its trees, lamps and benches moved behind the city
 function clearParks(root, pk, box, treesOnly, B) {
@@ -600,7 +618,7 @@ function threeLayer() {
           this.loader.loadZ(d.slug, g => { const mc = maplibregl.MercatorCoordinate.fromLngLat([d.lng, d.lat], 0);
             g.scene.scale.setScalar(DATA.scale);
             const flats = []; g.scene.updateMatrixWorld(true);
-            { if (d.fix) shrinkIn(g.scene, d.fix); const B = blockedFor(d); if (d.pk) clearParks(g.scene, d.pk, d.box, false, B); if (d.clr) clearParks(g.scene, d.clr, d.box, true, B); cutObjs(g.scene, B); if (d.ext) { extRoads(g.scene, d.ext, DATA.scale); g.scene.updateMatrixWorld(true); } const kx = 111320 * Math.cos(d.lat * Math.PI / 180); for (const h of DATA.houses) if (h.z && (h.f || h.dx) && h.d === d.d) bakedFloors(g.scene, (h.lng - d.lng) * kx, (d.lat - h.lat) * 110574, Math.max(h.f || 0, h.dx ? 1 : 0), h.id, h.dx); g.scene.updateMatrixWorld(true); }
+            { if (d.fix) shrinkIn(g.scene, d.fix); if (d.mv) moveIn(g.scene, d.mv); const B = blockedFor(d); if (d.pk) clearParks(g.scene, d.pk, d.box, false, B); if (d.clr) clearParks(g.scene, d.clr, d.box, true, B); cutObjs(g.scene, B); if (d.ext) { extRoads(g.scene, d.ext, DATA.scale); g.scene.updateMatrixWorld(true); } const kx = 111320 * Math.cos(d.lat * Math.PI / 180); for (const h of DATA.houses) if (h.z && (h.f || h.dx) && h.d === d.d) bakedFloors(g.scene, (h.lng - d.lng) * kx, (d.lat - h.lat) * 110574, Math.max(h.f || 0, h.dx ? 1 : 0), h.id, h.dx); g.scene.updateMatrixWorld(true); }
             g.scene.traverse(x => { if (!x.isMesh) return; x.geometry.computeBoundingBox(); const bb = x.geometry.boundingBox.clone().applyMatrix4(x.matrixWorld);
               if (bb.max.y - bb.min.y < .6) flats.push([bb.max.y, (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z), x]); });
             // ground layers (grass, sand, water, walks, roads, dashes) are painted bottom-up instead of depth-tested against each other:
