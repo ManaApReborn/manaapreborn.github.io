@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12031212';
+const BUILD='12031213';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -413,16 +413,20 @@ function cutMerged(m, B) { const p = m.geometry.attributes.position, ix = m.geom
   if (ch) { p.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); } }
 
 // Day 12: a landmark wider than its block (design.fix [x0,x1,z0,z1,scale]) is shrunk about the block centre so it stays off the roads
-function shrinkIn(root, fix) { root.updateMatrixWorld(true); const M = new THREE.Matrix4(), c = new THREE.Vector3(), ws = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Mesh().quaternion, S = new THREE.Vector3();
-  for (const [x0, x1, z0, z1, k, sx = 0, sz = 0] of fix) { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ms = [];
+function shrinkIn(root, fix) { root.updateMatrixWorld(true); const M = new THREE.Matrix4(), c = new THREE.Vector3(), Q = new THREE.Mesh().quaternion;
+  // [x0,x1,z0,z1, scale, shiftX, shiftZ, rotY]: objects centred in the box are scaled/rotated about the box centre (ground stays at y=0)
+  for (const [x0, x1, z0, z1, k, sx = 0, sz = 0, rot = 0] of fix) { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ms = [];
+    const T = new THREE.Matrix4().makeTranslation(cx + sx, 0, cz + sz).multiply(new THREE.Matrix4().makeRotationY(rot)).multiply(new THREE.Matrix4().makeScale(k, k, k)).multiply(new THREE.Matrix4().makeTranslation(-cx, 0, -cz));
     root.traverse(m => { if (m.isMesh && m.geometry) ms.push(m); });
-    for (const m of ms) { m.geometry.computeBoundingBox(); const gb = m.geometry.boundingBox;
-      if (m.isInstancedMesh) { let ch = false; m.getWorldScale(ws); const s = ws.x || 1;
-        for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); gb.clone().applyMatrix4(M.clone().premultiply(m.matrixWorld)).getCenter(c); if (c.x < x0 || c.x > x1 || c.z < z0 || c.z > z1) continue;
-          M.decompose(P, Q, S); S.multiplyScalar(k); P.x += (cx + sx + (c.x - cx) * k - c.x) / s; P.z += (cz + sz + (c.z - cz) * k - c.z) / s; P.y *= k; M.compose(P, Q, S); m.setMatrixAt(i, M); ch = true; }
-        if (ch) m.instanceMatrix.needsUpdate = true; continue; }
-      gb.clone().applyMatrix4(m.matrixWorld).getCenter(c); if (c.x < x0 || c.x > x1 || c.z < z0 || c.z > z1) continue;
-      const o = m.getWorldPosition(new THREE.Vector3()), T = new THREE.Vector3(cx + sx + (c.x - cx) * k, 0, cz + sz + (c.z - cz) * k), n = o.clone(); n.x = o.x + (T.x - (o.x + (c.x - o.x) * k)); n.z = o.z + (T.z - (o.z + (c.z - o.z) * k)); n.y = o.y * k; m.scale.multiplyScalar(k); if (m.parent) { m.parent.updateMatrixWorld(true); m.position.copy(m.parent.worldToLocal(n)); } m.updateMatrixWorld(true); } }
+    const inBox = mw => { m0.geometry.boundingBox.clone().applyMatrix4(mw).getCenter(c); return c.x > x0 && c.x < x1 && c.z > z0 && c.z < z1; };
+    let m0 = null;
+    for (const m of ms) { m0 = m; m.geometry.computeBoundingBox(); m.updateMatrixWorld(true);
+      if (m.isInstancedMesh) { const W = m.matrixWorld, Wi = W.clone().invert(); let ch = false;
+        for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const wm = W.clone().multiply(M); if (!inBox(wm)) continue; m.setMatrixAt(i, Wi.clone().multiply(T).multiply(wm)); ch = true; }
+        if (ch) { m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; } continue; }
+      if (!inBox(m.matrixWorld)) continue;
+      const nw = T.clone().multiply(m.matrixWorld), pl = m.parent ? m.parent.matrixWorld.clone().invert().multiply(nw) : nw;
+      pl.decompose(m.position, m.quaternion, m.scale); m.updateMatrixWorld(true); } }
   root.updateMatrixWorld(true); }
 // city growth: a park block that gets houses (design.pk rects, metres) has its trees, lamps and benches moved behind the city
 function clearParks(root, pk, box, treesOnly, B) {
