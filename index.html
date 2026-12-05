@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12051403';
+const BUILD='12051404';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -381,7 +381,8 @@ function extRoads(root, ext, s) {
   const road = new THREE.MeshStandardMaterial({ color: 0x4b4e57, roughness: .95 }), dash = new THREE.MeshStandardMaterial({ color: 0xf4f1e4 }), walk = new THREE.MeshStandardMaterial({ color: 0xd9d2c0, roughness: .95 });
   for (const [x1, z1, x2, z2, w] of ext) { const L = Math.hypot(x2 - x1, z2 - z1), a = Math.atan2(x2 - x1, z2 - z1), cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
     const add = (geo, m, y, ox = 0) => { const o = new THREE.Mesh(geo, m); o.rotation.y = a; o.position.set((cx + ox * Math.cos(a)) / s, y / s, (cz - ox * Math.sin(a)) / s); o.scale.setScalar(1 / s); root.add(o); return o; };
-    add(new THREE.BoxGeometry(w + 3, .08, L + 3), walk, .06); add(new THREE.BoxGeometry(w, .1, L), road, .09);
+    // Day 14: road runs w/2 past each end so two streets meeting at a corner close the square (no notch)
+    add(new THREE.BoxGeometry(w + 3, .08, L + w + 3), walk, .06); add(new THREE.BoxGeometry(w, .1, L + w), road, .09);
     for (let d = -L / 2 + 3; d < L / 2 - 2; d += 8) { const o = new THREE.Mesh(new THREE.BoxGeometry(.35, .11, 4), dash); o.rotation.y = a; o.position.set((cx + d * Math.sin(a)) / s, .1 / s, (cz + d * Math.cos(a)) / s); o.scale.setScalar(1 / s); root.add(o); } }
 }
 // Day 8 TOP 50 winners (h.dx): duplex = 2 storeys + a car parked beside the house
@@ -471,9 +472,11 @@ function moveIn(root, mv) { root.updateMatrixWorld(true); const M = new THREE.Ma
   root.updateMatrixWorld(true); }
 
 // Day 12: green grass under house blocks that stood on bare white ground (design.grass {y, r:[[x0,x1,z0,z1],...]} in metres)
-function addGrass(root, gr, s) { if (!gr || !gr.r || !gr.r.length) return; const BG = Object.getPrototypeOf(THREE.BoxGeometry), tmp = new THREE.BoxGeometry(1, 1, 1), BA = tmp.attributes.position.constructor;
-  const pos = new Float32Array(gr.r.length * 18), nor = new Float32Array(gr.r.length * 18), y = gr.y / s; let i = 0;
-  for (const [x0, x1, z0, z1] of gr.r) { const a = x0 / s, b = x1 / s, c = z0 / s, d = z1 / s; for (const [x, z] of [[a, c], [a, d], [b, d], [a, c], [b, d], [b, c]]) { pos.set([x, y, z], i); nor.set([0, 1, 0], i); i += 3; } }
+function addGrass(root, gr, s) { if (!gr || !((gr.r && gr.r.length) || (gr.i && gr.i.length))) return; const BG = Object.getPrototypeOf(THREE.BoxGeometry), tmp = new THREE.BoxGeometry(1, 1, 1), BA = tmp.attributes.position.constructor;
+  // Day 14: smooth outline triangles (gr.v = x,z decimetres, gr.i = triangle indices) instead of the old 1 m strips (gr.r) that showed saw-tooth edges
+  const n = gr.i ? gr.i.length : gr.r.length * 6, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), y = gr.y / s; let i = 0;
+  if (gr.i) for (let t = 0; t < gr.i.length; t += 3) for (const k of [gr.i[t], gr.i[t + 2], gr.i[t + 1]]) { pos.set([gr.v[k * 2] / 10 / s, y, gr.v[k * 2 + 1] / 10 / s], i); nor.set([0, 1, 0], i); i += 3; }
+  else for (const [x0, x1, z0, z1] of gr.r) { const a = x0 / s, b = x1 / s, c = z0 / s, d = z1 / s; for (const [x, z] of [[a, c], [a, d], [b, d], [a, c], [b, d], [b, c]]) { pos.set([x, y, z], i); nor.set([0, 1, 0], i); i += 3; } }
   const geo = new BG(); geo.setAttribute('position', new BA(pos, 3)); geo.setAttribute('normal', new BA(nor, 3)); geo.computeBoundingBox(); geo.computeBoundingSphere();
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x74b85a, roughness: .95, side: THREE.DoubleSide })); m.scale.setScalar(1); root.add(m); }
 // city growth: a park block that gets houses (design.pk rects, metres) has its trees, lamps and benches moved behind the city
@@ -701,7 +704,7 @@ function threeLayer() {
               if (bb.max.y - bb.min.y < .6) flats.push([bb.max.y, (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z), x]); });
             // ground layers (grass, sand, water, walks, roads, dashes) are painted bottom-up instead of depth-tested against each other:
             // coplanar layers can never fight, roads always sit on top of walks/sand, dashes on top of roads
-            const pri = x => { const h = x.material && x.material.color ? x.material.color.getHexString() : ''; return h === 'f4f1e4' ? 2 : (h === '4b4e57' ? 1 : 0); };
+            const pri = x => { const h = x.material && x.material.color ? x.material.color.getHexString() : ''; return h === 'f4f1e4' ? 2 : (h === '4b4e57' ? 1 : (h === 'd9d2c0' ? -1 : 0)); }; // new-street kerbs (d9d2c0) go under everything: never across a junction
             const ground = flats.filter(f => f[0] < 2.5).map(f => [pri(f[2]), f[0], f[1], f[2]]);
             ground.sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[2] - a[2]);
             ground.forEach(([, , , x], i) => { x.material = x.material.clone(); x.material.depthWrite = false; x.renderOrder = -100000 + i; });
