@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12051402';
+const BUILD='12051403';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -158,6 +158,21 @@ function init() {
   // Google Maps style: user turns / tilts / zooms freely (2 fingers on phone, right-drag or Ctrl+drag on PC).
   // No automatic snapping. + / − buttons, compass = tap to face north again.
   map.addControl(new maplibregl.NavigationControl({ showZoom: true, showCompass: true, visualizePitch: true }), 'bottom-right');
+  // Day 14 auto-tilt: zooming in by hand (pinch / wheel / +) tilts the camera like a town tap does: flat below z14, 55° from z17.
+  // Once the user tilts by hand (2-finger drag / right-drag), their tilt is kept until they zoom back out to the state view.
+  let handTilt = false, lastIn = 0; const mark = () => { lastIn = performance.now(); };
+  ['wheel', 'touchmove', 'dblclick'].forEach(k => map.getCanvasContainer().addEventListener(k, mark, { capture: true, passive: true }));
+  map.on('pitchstart', e => { if (e.originalEvent) handTilt = true; });
+  map.on('zoom', e => { const z = map.getZoom(); if (z < 11) handTilt = false;
+    if (handTilt || performance.now() - lastIn > 700 || map.isEasing()) return;
+    const want = Math.max(0, Math.min(1, (z - 14) / 3)) * 55; if (Math.abs(map.getPitch() - want) < .5) return;
+    // set the camera tilt directly: map.setPitch() would stop the running wheel/pinch zoom
+    map.transform.pitch = want; map.triggerRepaint(); });
+  // +/- buttons and double-tap zoom glide (easeTo), so they get the same tilt once they finish
+  let lastBtn = 0; document.addEventListener('click', e => { if (e.target.closest('.maplibregl-ctrl-zoom-in,.maplibregl-ctrl-zoom-out')) lastBtn = performance.now(); }, true);
+  ['dblclick', 'touchend'].forEach(k => map.getCanvasContainer().addEventListener(k, () => { lastBtn = performance.now(); }, { capture: true, passive: true }));
+  map.on('zoomend', () => { if (handTilt || performance.now() - lastBtn > 1500) return; lastBtn = 0;
+    const want = Math.max(0, Math.min(1, (map.getZoom() - 14) / 3)) * 55; if (Math.abs(map.getPitch() - want) > 3) map.easeTo({ pitch: want, duration: 350 }); });
   // PC / Mac trackpad (not phones: phones already rotate with 2 fingers):
   // 2-finger swipe left/right = turn the map; Safari also gets the real 2-finger twist gesture.
   if (DESK) {
