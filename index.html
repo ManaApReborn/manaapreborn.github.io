@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12031501';
+const BUILD='12051401';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -595,6 +595,38 @@ function garden(sc, pts) {
     const l = new THREE.Mesh(new THREE.IcosahedronGeometry(4.2, 0), leaf); l.position.set(tx, 7.2, tz); sc.add(l); }
 }
 
+// Day 14: Parvatipuram compound waterfall (town.wf = [lat, lng]): rock cliff, falling water (scrolling stripes), pool with stone rim
+const ANIM = [];
+function waterfall(sc0, X, Z, K = 1.5) {
+  const sc = new (Object.getPrototypeOf(THREE.Mesh.prototype).constructor)(); sc.position.set(X, 0, Z); sc.scale.setScalar(K); sc0.add(sc); const x = 0, z = 0;
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true, ...o });
+  const rock = [M(0x7d7f86), M(0x8f9198), M(0x6b6e75)], moss = M(0x4f8f45), leaf = M(0x3f9a4f), trunk = M(0x8a5a3b);
+  const add = (geo, m, px, py, pz, sx = 1, sy = 1, sz = 1, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.scale.set(sx, sy, sz); o.rotation.y = ry; o.frustumCulled = false; sc.add(o); return o; };
+  const ico = new THREE.IcosahedronGeometry(1, 0);
+  // cliff behind the fall (north side), with a notch in the middle for the water
+  const cz = z - 7;
+  for (const [dx, h, w] of [[-8, 9, 5], [-5.4, 12.5, 3.2], [5.4, 12.5, 3.2], [8, 9, 5], [-10.5, 5, 3.6], [10.5, 5, 3.6]]) add(ico, rock[Math.abs(dx * 3) % 3 | 0], x + dx, h / 2, cz, w, h / 2 + .4, 4.5, dx * .3);
+  add(new THREE.BoxGeometry(6.4, 12.2, 4), rock[2], x, 6.1, cz - 1.4);
+  for (const [dx, dy] of [[-5.4, 12.6], [5.4, 12.4], [-8.5, 9], [8.5, 9.2]]) add(ico, moss, x + dx, dy, cz, 2.6, 1, 2.6);
+  // water: a blue sheet with white streaks that run down it (no textures in the trimmed three bundle)
+  const wm = M(0x4fb8ec, { roughness: .15, emissive: 0x1c6f9c, emissiveIntensity: .35, transparent: true, opacity: .9 }), sm = M(0xffffff, { roughness: .4, emissive: 0xbfe8ff, emissiveIntensity: .5 });
+  const fz = cz + 2.4, top = 12.2, bot = .6;
+  add(new THREE.BoxGeometry(5.2, top - bot, .25), wm, x, (top + bot) / 2, fz).renderOrder = 2;
+  add(new THREE.CylinderGeometry(2.4, 2.4, 5.2, 10, 1, false, 0, Math.PI / 2), wm, x, top - 2.4, cz).rotation.z = Math.PI / 2;
+  const streaks = []; const sg = new THREE.BoxGeometry(1, 1, 1);
+  for (let i = 0; i < 20; i++) streaks.push([add(sg, sm, x - 2.3 + (i * 2.71 % 4.6), 0, fz + .2, .22 + (i % 3) * .1, 1.8 + (i % 4) * .7, .08), (i * .137) % 1, .55 + (i % 5) * .08]);
+  // pool + stone rim + foam
+  const pz = z + 1.5;
+  add(new THREE.CylinderGeometry(7.2, 7.2, .5, 28), M(0x2f8fd0, { roughness: .2, metalness: .1 }), x, .45, pz).renderOrder = 1;
+  add(new THREE.CylinderGeometry(5, 5, .52, 28), M(0x48aee6, { roughness: .2 }), x, .47, pz).renderOrder = 1;
+  for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; add(ico, rock[i % 3], x + Math.cos(a) * 7.6, .5, pz + Math.sin(a) * 7.6, 1.1, .7, 1.1, a); }
+  const foamM = M(0xffffff, { roughness: .6 }), foam = [];
+  for (const [dx, dz, r] of [[0, -4.2, 1.6], [-1.4, -3.4, 1.1], [1.5, -3.5, 1.2], [.3, -2.6, .9]]) foam.push(add(ico, foamM, x + dx, .75, pz + dz, r, .45, r));
+  // palms either side
+  for (const dx of [-11, 11]) { add(new THREE.CylinderGeometry(.45, .65, 7, 7), trunk, x + dx, 3.5, z - 2); add(ico, leaf, x + dx, 7.6, z - 2, 3.4, 1.6, 3.4); }
+  ANIM.push(t => { for (const [o, ph, v] of streaks) { const u = (ph + t * .00028 * v) % 1; o.position.y = top - .9 - u * (top - bot - 1.8); } foam.forEach((f, i) => { f.scale.y = .4 + .12 * Math.sin(t * .006 + i * 1.7); }); });
+}
+
 function threeLayer() {
   const o = maplibregl.MercatorCoordinate.fromLngLat([80.6, 16.0], 0); const s = o.meterInMercatorCoordinateUnits();
   return {
@@ -620,9 +652,11 @@ function threeLayer() {
           hs.forEach(h => { const mc = maplibregl.MercatorCoordinate.fromLngLat([h.lng, h.lat], 0); const k = h.dx && DXT ? makeDuplex(h) : V[(h.c * 7 + h.r) % V.length].clone();
             k.position.set((mc.x - oc.x) / ms, 0, (mc.y - oc.y) / ms); k.rotation.y = h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2; if (!(h.dx && DXT)) { k.scale.setScalar(DATA.scale); if (h.f) addFloors(k, h.f); } sc.add(k); });
           // new houses inside a reel city (t = HQ town) blend into the city: no garden there; villages with 4+ houses get one
-          if (hs.length >= 4 && !DATA.towns.some(x => x.t === t && x.hq)) garden(sc, hs.flatMap(h => { const mc = maplibregl.MercatorCoordinate.fromLngLat([h.lng, h.lat], 0), px = (mc.x - oc.x) / ms, pz = (mc.y - oc.y) / ms; return h.dx ? [[px - 5, pz - 3], [px + 5, pz - 3], [px - 5, pz + 3], [px + 5, pz + 3]] : [[px, pz]]; }));
+          if (hs.length >= 4 && !DATA.towns.some(x => x.t === t && (x.hq || x.wf))) garden(sc, hs.flatMap(h => { const mc = maplibregl.MercatorCoordinate.fromLngLat([h.lng, h.lat], 0), px = (mc.x - oc.x) / ms, pz = (mc.y - oc.y) / ms; return h.dx ? [[px - 5, pz - 3], [px + 5, pz - 3], [px - 5, pz + 3], [px + 5, pz + 3]] : [[px, pz]]; }));
+          const tw = DATA.towns.find(x => x.t === t && x.wf); let wfp = null;
+          if (tw) { const mc = maplibregl.MercatorCoordinate.fromLngLat([tw.wf[1], tw.wf[0]], 0); wfp = [(mc.x - oc.x) / ms, (mc.y - oc.y) / ms]; waterfall(sc, wfp[0], wfp[1]); }
           sc.traverse(x => { if (x.isMesh) x.frustumCulled = false; });
-          this.towns['c:' + t] = { sc, mc: oc, ms }; }
+          this.towns['c:' + t] = { sc, mc: oc, ms, anim: !!tw }; }
         m.triggerRepaint(); });
       this.loader.loadZ('duplex', dg => { DXT = dg.scene; loadHouses(); }, undefined, () => loadHouses());
       this.renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); this.renderer.autoClear = false;
@@ -687,13 +721,15 @@ function threeLayer() {
       this.renderer.resetState();
       const PM = new THREE.Matrix4().fromArray(matrix);
       // lag fix: draw only the town scenes that are on screen, and none when zoomed far out (pills + dots show the map there)
-      const z = this.map.getZoom(); if (z < 10.6) return;
+      const z = this.map.getZoom(); if (z < 10.6) return; let anim = false;
       const bb = this.map.getBounds(), c1 = maplibregl.MercatorCoordinate.fromLngLat(bb.getNorthWest()), c2 = maplibregl.MercatorCoordinate.fromLngLat(bb.getSouthEast());
       const pad = (c2.x - c1.x) * .25 + s * 1500, x0 = Math.min(c1.x, c2.x) - pad, x1 = Math.max(c1.x, c2.x) + pad, y0 = Math.min(c1.y, c2.y) - pad, y1 = Math.max(c1.y, c2.y) + pad;
       for (const k in this.towns) { const t = this.towns[k]; if (!t || t === 'loading') continue;
         if (t.mc.x < x0 || t.mc.x > x1 || t.mc.y < y0 || t.mc.y > y1) continue;
         const lt = new THREE.Matrix4().makeTranslation(t.mc.x, t.mc.y, 0).scale(new THREE.Vector3(t.ms, -t.ms, t.ms)).multiply(rot);
+        if (t.anim && z >= 14.5) { const now = performance.now(); ANIM.forEach(f => f(now)); anim = true; }
         this.camera.projectionMatrix = PM.clone().multiply(lt); this.renderer.render(t.sc, this.camera); }
+      if (anim && !this.wfT) this.wfT = setTimeout(() => { this.wfT = 0; this.map.triggerRepaint(); }, 45);
     }
   };
 }
