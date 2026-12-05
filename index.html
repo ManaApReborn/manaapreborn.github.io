@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12051404';
+const BUILD='12051405';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -541,6 +541,8 @@ function districtTowers(hall, tmpl) {
   const sign = (name, n) => { const [c, g] = cv(512, 150); g.fillStyle = '#0e1b3d'; g.fillRect(0, 0, 512, 150); g.strokeStyle = '#ffd23f'; g.lineWidth = 8; g.strokeRect(4, 4, 504, 142);
     g.fillStyle = '#ffd23f'; g.textAlign = 'center'; g.textBaseline = 'middle'; let s = 76; g.font = `900 ${s}px Poppins`; while (g.measureText(name).width > 470 && s > 20) { s -= 2; g.font = `900 ${s}px Poppins`; }
     g.fillText(name, 256, 60); g.fillStyle = '#fff'; g.font = '800 34px Poppins'; g.fillText(`TOWER · ${n} FLOOR${n > 1 ? 'S' : ''}`, 256, 118); return T(c); };
+  const drawPlate = (g, ox, oy, txt, gold) => { g.save(); g.translate(ox, oy); g.beginPath(); g.rect(0, 0, 512, 48); g.clip(); g.fillStyle = gold ? '#ffd23f' : '#0e1b3d'; g.fillRect(0, 0, 512, 48); g.fillStyle = gold ? '#0e1b3d' : '#ffd23f'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let s = 32; g.font = `800 ${s}px Poppins`; while (g.measureText(txt).width > 480 && s > 10) { s--; g.font = `800 ${s}px Poppins`; } g.fillText(txt, 256, 26); g.restore(); };
   const plate = (txt, gold) => { const [c, g] = cv(512, 48); g.fillStyle = gold ? '#ffd23f' : '#0e1b3d'; g.fillRect(0, 0, 512, 48); g.fillStyle = gold ? '#0e1b3d' : '#ffd23f'; g.textAlign = 'center'; g.textBaseline = 'middle';
     let s = 32; g.font = `800 ${s}px Poppins`; while (g.measureText(txt).width > 480 && s > 10) { s--; g.font = `800 ${s}px Poppins`; } g.fillText(txt, 256, 26); return T(c); };
   const win = col => { const [c, g] = cv(128, 32); g.fillStyle = col; g.fillRect(0, 0, 128, 32); const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(0,0,0,.12)');
@@ -559,9 +561,14 @@ function districtTowers(hall, tmpl) {
     const grp = new Group(); grp.position.set(x, 0, z); grp.rotation.y = Math.atan2(-x, -z); root.add(grp);
     const ids = TWD[d] || [], n = 1 + ids.length, short = SHORT[d] || d.toUpperCase(); TWP.push({ d, short, x, z, n, ids });
     box(22, .6, 22, mat.walk, 0, .3, 0, grp); box(19, 1.2, 19, mat.stone, 0, .6, 0, grp);
+    // lag fix (Day 14): all floor plates of a tower share one texture sheet (2 columns of 512x48 cells), so they merge into one draw call
+    const AR = Math.ceil(n / 2), [ac, ag] = cv(1024, AR * 48); for (let k = 0; k < n; k++) drawPlate(ag, (k % 2) * 512, Math.floor(k / 2) * 48, k ? '@' + ids[k - 1] : 'AP REBORN · ' + short, k > 0);
+    const plM = Basic(T(ac));
     for (let k = 0; k < n; k++) { const y = 1.2 + k * FH;
       box(16, FH - .55, 16, glassM[i % 8], 0, y + (FH - .55) / 2, 0, grp); box(16.7, .55, 16.7, mat.slab, 0, y + FH - .27, 0, grp);
-      const pl = add(new THREE.BoxGeometry(12, 1.42, .04), Basic(plate(k ? '@' + ids[k - 1] : 'AP REBORN · ' + short, k > 0)), 0, y + FH - 1.0, 8.1, grp); }
+      const pg = new THREE.BoxGeometry(12, 1.42, .04), uv = pg.attributes.uv, u0 = (k % 2) * .5, vh = 1 / AR, v0 = 1 - (Math.floor(k / 2) + 1) * vh;
+      for (let j = 0; j < uv.count; j++) uv.setXY(j, u0 + uv.getX(j) * .5, v0 + uv.getY(j) * vh);
+      add(pg, plM, 0, y + FH - 1.0, 8.1, grp); }
     const top = 1.2 + n * FH;
     for (let p = -6; p <= 6; p += 4) for (let q = -6; q <= 6; q += 4) if (Math.abs(p) === 6 || Math.abs(q) === 6) box(.22, 1.8, .22, mat.rebar, p, top + .9, q, grp);
     for (const px of [-6, -2, 2, 6]) box(.18, 3.2, .18, mat.scaf, px, top + 1.6, -6.5, grp); box(12.4, .16, .16, mat.scaf, 0, top + 1.6, -6.5, grp); box(12.4, .16, .16, mat.scaf, 0, top + 3.1, -6.5, grp);
@@ -569,29 +576,29 @@ function districtTowers(hall, tmpl) {
     add(new THREE.BoxGeometry(15, 4.4, .04), Basic(sign(short, n)), 0, top + 3.6, 2.22, grp);
     if (i % 3 === 0) { const cr = new Group(); cr.position.set(10.5, 0, -6); cr.rotation.y = (i * 1.7) % 3 - 1.5; grp.add(cr);
       box(.9, 46, .9, mat.crane, 0, 23, 0, cr); box(26, .8, .8, mat.crane, 8, 46, 0, cr); box(.7, 3, .7, mat.crane, 0, 47.5, 0, cr); box(.12, 10, .12, mat.post, 16, 41, 0, cr); } });
-  const st = mergeStatic(root); window.__towers = { dists: DISTS.length, merge: st, tex: tex.length }; buildTW();
+  const st = mergeStatic(root, { maps: true }); window.__towers = { dists: DISTS.length, merge: st, tex: tex.length }; buildTW();
   return root;
 }
-function mergeStatic(root) {
+function mergeStatic(root, o = {}) { // o.maps: also merge textured meshes that share one material (uv kept)
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M = new THREE.Matrix4(), v = new THREE.Vector3(), groups = new Map();
-  root.traverse(m => { if (!m.isMesh || m.isInstancedMesh || !m.visible || Array.isArray(m.material) || m.material.map || m.material.transparent || m.renderOrder !== 0 || m.children.length) return;
+  root.traverse(m => { if (!m.isMesh || m.isInstancedMesh || !m.visible || Array.isArray(m.material) || (m.material.map && !(o.maps && m.geometry.attributes.uv)) || m.material.transparent || m.renderOrder !== 0 || m.children.length) return;
     let p = m.parent, ok = true; while (p && p !== root) { if (!p.visible) ok = false; p = p.parent; } if (!ok) return;
     const g = m.geometry; if (!g.attributes.position || !g.attributes.normal || g.morphAttributes.position) return;
-    const key = m.material.uuid + (g.attributes.color ? 'c' : ''); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(m); });
+    const key = m.material.uuid + (g.attributes.color ? 'c' : '') + (m.material.map ? 'u' : ''); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(m); });
   let before = 0, after = 0;
   for (const ms of groups.values()) { before += ms.length; if (ms.length < 2) { after += ms.length; continue; }
     let n = 0; for (const m of ms) n += m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count;
-    const col = !!ms[0].geometry.attributes.color, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = col ? new Float32Array(n * 3) : null; let o = 0;
-    for (const m of ms) { const g = m.geometry, pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color, ix = g.index, cnt = ix ? ix.count : pa.count;
+    const col = !!ms[0].geometry.attributes.color, uvd = !!ms[0].material.map, P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = col ? new Float32Array(n * 3) : null, U = uvd ? new Float32Array(n * 2) : null; let o = 0;
+    for (const m of ms) { const g = m.geometry, pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color, ua = g.attributes.uv, ix = g.index, cnt = ix ? ix.count : pa.count;
       M.multiplyMatrices(inv, m.matrixWorld); const NM = new THREE.Matrix4().copy(M).invert().transpose();
       const flip = M.determinant() < 0;   // mirrored nodes: keep the triangle winding so faces are not culled
       for (let i = 0; i < cnt; i++) { const ii = flip ? (i - i % 3) + [0, 2, 1][i % 3] : i, j = ix ? ix.getX(ii) : ii;
         v.fromBufferAttribute(pa, j).applyMatrix4(M); P[o * 3] = v.x; P[o * 3 + 1] = v.y; P[o * 3 + 2] = v.z;
         v.fromBufferAttribute(na, j).transformDirection(NM); N[o * 3] = v.x; N[o * 3 + 1] = v.y; N[o * 3 + 2] = v.z;
-        if (C) { C[o * 3] = ca.getX(j); C[o * 3 + 1] = ca.getY(j); C[o * 3 + 2] = ca.getZ(j); } o++; } }
+        if (C) { C[o * 3] = ca.getX(j); C[o * 3 + 1] = ca.getY(j); C[o * 3 + 2] = ca.getZ(j); } if (U) { U[o * 2] = ua.getX(j); U[o * 2 + 1] = ua.getY(j); } o++; } }
     const bx = new THREE.BoxGeometry(1, 1, 1), BG = Object.getPrototypeOf(THREE.BoxGeometry.prototype).constructor, BA = bx.attributes.position.constructor, geo = new BG(); bx.dispose();
-    geo.setAttribute('position', new BA(P, 3)); geo.setAttribute('normal', new BA(N, 3)); if (C) geo.setAttribute('color', new BA(C, 3));
+    geo.setAttribute('position', new BA(P, 3)); geo.setAttribute('normal', new BA(N, 3)); if (C) geo.setAttribute('color', new BA(C, 3)); if (U) geo.setAttribute('uv', new BA(U, 2));
     const mesh = new THREE.Mesh(geo, ms[0].material); mesh.frustumCulled = false; root.add(mesh); ms.forEach(m => m.parent.remove(m)); after++; }
   return [before, after];
 }
@@ -643,13 +650,14 @@ function waterfall(sc0, X, Z, K = 1.5) {
   add(new THREE.CylinderGeometry(2.4, 2.4, 5.2, 10, 1, false, 0, Math.PI / 2), wm, x, top - 2.4, cz).rotation.z = Math.PI / 2;
   const streaks = []; const sg = new THREE.BoxGeometry(1, 1, 1);
   for (let i = 0; i < 20; i++) streaks.push([add(sg, sm, x - 2.3 + (i * 2.71 % 4.6), 0, fz + .2, .22 + (i % 3) * .1, 1.8 + (i % 4) * .7, .08), (i * .137) % 1, .55 + (i % 5) * .08]);
+  streaks.forEach(q => { q[0].renderOrder = 3; });
   // pool + stone rim + foam
   const pz = z + 1.5;
   add(new THREE.CylinderGeometry(7.2, 7.2, .5, 28), M(0x2f8fd0, { roughness: .2, metalness: .1 }), x, .45, pz).renderOrder = 1;
   add(new THREE.CylinderGeometry(5, 5, .52, 28), M(0x48aee6, { roughness: .2 }), x, .47, pz).renderOrder = 1;
   for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; add(ico, rock[i % 3], x + Math.cos(a) * 7.6, .5, pz + Math.sin(a) * 7.6, 1.1, .7, 1.1, a); }
   const foamM = M(0xffffff, { roughness: .6 }), foam = [];
-  for (const [dx, dz, r] of [[0, -4.2, 1.6], [-1.4, -3.4, 1.1], [1.5, -3.5, 1.2], [.3, -2.6, .9]]) foam.push(add(ico, foamM, x + dx, .75, pz + dz, r, .45, r));
+  for (const [dx, dz, r] of [[0, -4.2, 1.6], [-1.4, -3.4, 1.1], [1.5, -3.5, 1.2], [.3, -2.6, .9]]) { const f = add(ico, foamM, x + dx, .75, pz + dz, r, .45, r); f.renderOrder = 3; foam.push(f); }
   // palms either side
   for (const dx of [-11, 11]) { add(new THREE.CylinderGeometry(.45, .65, 7, 7), trunk, x + dx, 3.5, z - 2); add(ico, leaf, x + dx, 7.6, z - 2, 3.4, 1.6, 3.4); }
   ANIM.push(t => { for (const [o, ph, v] of streaks) { const u = (ph + t * .00028 * v) % 1; o.position.y = top - .9 - u * (top - bot - 1.8); } foam.forEach((f, i) => { f.scale.y = .4 + .12 * Math.sin(t * .006 + i * 1.7); }); });
@@ -686,6 +694,8 @@ function threeLayer() {
             const [wx, wz] = wfp, hp = hs.map(h => { const mc = maplibregl.MercatorCoordinate.fromLngLat([h.lng, h.lat], 0); return [(mc.x - oc.x) / ms, (mc.y - oc.y) / ms]; });
             garden(sc, hp.concat([[wx - 14, wz - 16], [wx + 14, wz + 10]]), { noWall: true, ring: 13, skip: [[wx - 24, wx + 24, wz - 40, wz + 20]].concat(hp.map(([px, pz]) => [px - 11, px + 11, pz - 11, pz + 11])) }); }
           sc.traverse(x => { if (x.isMesh) x.frustumCulled = false; });
+          // lag fix (Day 14): each follower house was ~15 draw calls; merge the static meshes per material (Nellore 2,000+ -> a few dozen)
+          try { mergeStatic(sc); } catch (e) { console.warn('merge c:' + t, e); }
           this.towns['c:' + t] = { sc, mc: oc, ms, anim: !!tw }; }
         m.triggerRepaint(); });
       this.loader.loadZ('duplex', dg => { DXT = dg.scene; loadHouses(); }, undefined, () => loadHouses());
@@ -739,6 +749,7 @@ function threeLayer() {
             g.scene.traverse(x => { if (!x.isMesh) return; x.frustumCulled = false; const mt = x.material;
               if (mt && mt.name && mt.name.startsWith('BOARD|') && tmpl) paintBoard(mt, mt.name.slice(6), tmpl);
               if (mt && mt.transparent) mt.depthWrite = false; });
+            try { window.__merge = window.__merge || {}; window.__merge[L.slug] = mergeStatic(g.scene); } catch (e) { console.warn('merge', L.slug, e); } // lag fix (Day 14): hall meshes per material
             if (L.slug === 'amaravati-hall') try { if (tmpl) g.scene.add(districtTowers(g.scene, tmpl)); } catch (e) { console.warn('towers', e); }
             const sc = this.mkScene(); sc.add(g.scene); this.towns[L.slug] = { sc, mc, ms: mc.meterInMercatorCoordinateUnits() }; m.triggerRepaint(); }, undefined, () => { this.towns[L.slug] = null; }); } };
       m.on('moveend', checkL); checkL();
