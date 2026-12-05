@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12051401';
+const BUILD='12051402';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -577,7 +577,7 @@ function mergeStatic(root) {
     const mesh = new THREE.Mesh(geo, ms[0].material); mesh.frustumCulled = false; root.add(mesh); ms.forEach(m => m.parent.remove(m)); after++; }
   return [before, after];
 }
-function garden(sc, pts) {
+function garden(sc, pts, o = {}) {
   const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]), P = 18;
   const x0 = Math.min(...xs) - P, x1 = Math.max(...xs) + P, z0 = Math.min(...zs) - P, z1 = Math.max(...zs) + P, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .9, flatShading: true, ...o });
@@ -586,11 +586,18 @@ function garden(sc, pts) {
   B(w - 6, .32, d - 6, M(0x8fd27a), cx, .17, cz);
   const wall = M(0xf3e6cc), cap = M(0xc9764a), H = 2.4, T = .9, G = 10;
   const seg = (sx, sz, len, alongX) => { B(alongX ? len : T, H, alongX ? T : len, wall, sx, H / 2, sz); B(alongX ? len + .2 : T + .3, .3, alongX ? T + .3 : len + .2, cap, sx, H + .15, sz); };
+  if (!o.noWall) {
   seg(cx, z0, w, true); seg(x0, cz, d, false); seg(x1, cz, d, false);
-  const half = (w - G) / 2; seg(x0 + half / 2, z1, half, true); seg(x1 - half / 2, z1, half, true);
-  for (const gx of [cx - G / 2, cx + G / 2]) { B(1.8, 4, 1.8, wall, gx, 2, z1); B(2.1, .5, 2.1, cap, gx, 4.2, z1); }
+    const half = (w - G) / 2; seg(x0 + half / 2, z1, half, true); seg(x1 - half / 2, z1, half, true);
+    for (const gx of [cx - G / 2, cx + G / 2]) { B(1.8, 4, 1.8, wall, gx, 2, z1); B(2.1, .5, 2.1, cap, gx, 4.2, z1); }
+  }
   const trunk = M(0x8a5a3b), leaf = M(0x3f9a4f);
-  for (const [tx, tz] of [[x0 + 5, z0 + 5], [x1 - 5, z0 + 5], [x0 + 5, z1 - 5], [x1 - 5, z1 - 5]]) {
+  const TP = [[x0 + 5, z0 + 5], [x1 - 5, z0 + 5], [x0 + 5, z1 - 5], [x1 - 5, z1 - 5]];
+  if (o.ring) { const n = (L, a, b) => Math.max(1, Math.round((b - a) / L)), L = o.ring;
+    for (let i = 1, k = n(L, x0 + 5, x1 - 5); i < k; i++) { const tx = x0 + 5 + (x1 - x0 - 10) * i / k; TP.push([tx, z0 + 4 + (i % 2) * 2], [tx, z1 - 4 - (i % 2) * 2]); }
+    for (let i = 1, k = n(L, z0 + 5, z1 - 5); i < k; i++) { const tz = z0 + 5 + (z1 - z0 - 10) * i / k; TP.push([x0 + 4 + (i % 2) * 2, tz], [x1 - 4 - (i % 2) * 2, tz]); }
+    if (o.skip) for (let i = TP.length - 1; i >= 0; i--) if (o.skip.some(([a, b, c, e]) => TP[i][0] > a && TP[i][0] < b && TP[i][1] > c && TP[i][1] < e)) TP.splice(i, 1); }
+  for (const [tx, tz] of TP) {
     const t = new THREE.Mesh(new THREE.CylinderGeometry(.6, .8, 5, 7), trunk); t.position.set(tx, 2.5, tz); sc.add(t);
     const l = new THREE.Mesh(new THREE.IcosahedronGeometry(4.2, 0), leaf); l.position.set(tx, 7.2, tz); sc.add(l); }
 }
@@ -606,7 +613,10 @@ function waterfall(sc0, X, Z, K = 1.5) {
   // cliff behind the fall (north side), with a notch in the middle for the water
   const cz = z - 7;
   for (const [dx, h, w] of [[-8, 9, 5], [-5.4, 12.5, 3.2], [5.4, 12.5, 3.2], [8, 9, 5], [-10.5, 5, 3.6], [10.5, 5, 3.6]]) add(ico, rock[Math.abs(dx * 3) % 3 | 0], x + dx, h / 2, cz, w, h / 2 + .4, 4.5, dx * .3);
-  add(new THREE.BoxGeometry(6.4, 12.2, 4), rock[2], x, 6.1, cz - 1.4);
+  add(new THREE.BoxGeometry(6.4, 12.2, 4), rock[1], x, 6.1, cz - 1.4);
+  for (const [dx, dz, h, w] of [[0, -4.5, 11, 5.5], [-4.5, -4, 9.5, 4.5], [4.5, -4, 9.5, 4.5], [-8, -3, 6.5, 4], [8, -3, 6.5, 4], [0, -7.5, 6, 5], [-5, -7, 4.5, 4], [5, -7, 4.5, 4]])
+    add(ico, rock[Math.abs(dx + dz) % 3 | 0], x + dx, h / 2, cz + dz, w, h / 2 + .4, w * .9, dx * .5 + dz);
+  for (const [dx, dz, dy] of [[0, -4.5, 11.2], [-4.5, -4, 9.7], [4.5, -4, 9.7], [0, -7.5, 6.2]]) add(ico, moss, x + dx, dy, cz + dz, 2.4, .9, 2.4);
   for (const [dx, dy] of [[-5.4, 12.6], [5.4, 12.4], [-8.5, 9], [8.5, 9.2]]) add(ico, moss, x + dx, dy, cz, 2.6, 1, 2.6);
   // water: a blue sheet with white streaks that run down it (no textures in the trimmed three bundle)
   const wm = M(0x4fb8ec, { roughness: .15, emissive: 0x1c6f9c, emissiveIntensity: .35, transparent: true, opacity: .9 }), sm = M(0xffffff, { roughness: .4, emissive: 0xbfe8ff, emissiveIntensity: .5 });
@@ -654,7 +664,9 @@ function threeLayer() {
           // new houses inside a reel city (t = HQ town) blend into the city: no garden there; villages with 4+ houses get one
           if (hs.length >= 4 && !DATA.towns.some(x => x.t === t && (x.hq || x.wf))) garden(sc, hs.flatMap(h => { const mc = maplibregl.MercatorCoordinate.fromLngLat([h.lng, h.lat], 0), px = (mc.x - oc.x) / ms, pz = (mc.y - oc.y) / ms; return h.dx ? [[px - 5, pz - 3], [px + 5, pz - 3], [px - 5, pz + 3], [px + 5, pz + 3]] : [[px, pz]]; }));
           const tw = DATA.towns.find(x => x.t === t && x.wf); let wfp = null;
-          if (tw) { const mc = maplibregl.MercatorCoordinate.fromLngLat([tw.wf[1], tw.wf[0]], 0); wfp = [(mc.x - oc.x) / ms, (mc.y - oc.y) / ms]; waterfall(sc, wfp[0], wfp[1]); }
+          if (tw) { const mc = maplibregl.MercatorCoordinate.fromLngLat([tw.wf[1], tw.wf[0]], 0); wfp = [(mc.x - oc.x) / ms, (mc.y - oc.y) / ms]; waterfall(sc, wfp[0], wfp[1]);
+            const [wx, wz] = wfp, hp = hs.map(h => { const mc = maplibregl.MercatorCoordinate.fromLngLat([h.lng, h.lat], 0); return [(mc.x - oc.x) / ms, (mc.y - oc.y) / ms]; });
+            garden(sc, hp.concat([[wx - 14, wz - 16], [wx + 14, wz + 10]]), { noWall: true, ring: 13, skip: [[wx - 24, wx + 24, wz - 40, wz + 20]].concat(hp.map(([px, pz]) => [px - 11, px + 11, pz - 11, pz + 11])) }); }
           sc.traverse(x => { if (x.isMesh) x.frustumCulled = false; });
           this.towns['c:' + t] = { sc, mc: oc, ms, anim: !!tw }; }
         m.triggerRepaint(); });
