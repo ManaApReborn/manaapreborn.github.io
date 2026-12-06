@@ -36,6 +36,8 @@ const findPlace = async (re, lat, lng) => { const Z = 12, best = []; for (let x 
   best.sort((a, b) => a[0] - b[0]); return best.slice(0, 3); };
 window.__D = await (await fetch('/data.json?x=' + Date.now())).json();
 const res = { hq: {}, vil: {}, find: {}, err: [] };
+const VQ = new URLSearchParams(location.search).get('v');   // ?v=Town:n,Town:n -> only VPLACE runs (e.g. full HQ cities)
+if (VQ) { JOB.hq = {}; JOB.vil = []; JOB.find = []; for (const s of VQ.split(',')) { const [t, n] = s.split(':'); st('VIL ' + t); try { res.vil[t] = await VPLACE(t, +n || 1, 0, 0); } catch (e) { res.err.push([t, String(e)]); } } }
 const sd = (p, e) => { const [x1, z1, x2, z2] = e, dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz; let t = ((p[0] - x1) * dx + (p[1] - z1) * dz) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - x1 - t * dx, p[1] - z1 - t * dz); };
 for (const [name, n] of Object.entries(JOB.hq)) { st('HQ ' + name);
   try { const d = __D.designs.find(x => x.d === name), kx = 111320 * Math.cos(d.lat * Math.PI / 180), ky = 110574, O = await OBS(d.lat, d.lng), [b0, b1, b2, b3] = d.box;
