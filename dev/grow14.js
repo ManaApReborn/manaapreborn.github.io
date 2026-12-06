@@ -27,12 +27,18 @@ window.GROW = async (name, n, opt = {}) => {
     for (const [p0, p1, ax, outer, inner] of sides) { const k = Math.max(1, Math.round((p1 - p0) / 120));
       for (let j = 1; j < k + (k === 1 ? 1 : 0); j++) { const t = k === 1 ? (p0 + p1) / 2 : p0 + (p1 - p0) * j / k;
         const s = ax === 'x' ? [t, inner, t, outer, W] : [inner, t, outer, t, W]; if (clean(s)) cn.push(s); } }
-    // keep only connected streets: a connector must start on an existing street and end on a ring piece; a ring piece must meet a kept connector
+    // keep only streets joined (end to street) to the existing network: a graph walk from the planned streets
     const sdist = (p, e) => { const [x1, z1, x2, z2] = e, dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz; let t = ((p[0] - x1) * dx + (p[1] - z1) * dz) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - x1 - t * dx, p[1] - z1 - t * dz); };
-    const old = (d.ext || []).concat(streets), on = (p, L) => L.some(e => sdist(p, e) <= e[4] / 2 + 2);
-    const add = [], cOK = cn.filter(s => on([s[0], s[1]], old) && on([s[2], s[3]], rp));
-    const rOK = rp.filter(r => cOK.some(s => sdist([s[2], s[3]], r) <= W / 2 + 2));
-    add.push(...rOK, ...cOK.filter(s => on([s[2], s[3]], rOK)));
+    const touch = (e, f) => [[e[0], e[1]], [e[2], e[3]]].some(p => sdist(p, f) <= f[4] / 2 + 2) || [[f[0], f[1]], [f[2], f[3]]].some(p => sdist(p, e) <= e[4] / 2 + 2);
+    // connectors whose inner end is not on a street: slide the start inward (up to 80 m) to the first street, if the longer street is still clean
+    const old = (d.ext || []).concat(streets);
+    for (let i = 0; i < cn.length; i++) { const s = cn[i]; if (old.some(f => sdist([s[0], s[1]], f) <= f[4] / 2 + 2)) continue;
+      const L = Math.hypot(s[2] - s[0], s[3] - s[1]), ux = (s[0] - s[2]) / L, uz = (s[1] - s[3]) / L; let ok = null;
+      for (let m = 2; m <= 80; m += 2) { const p = [s[0] + ux * m, s[1] + uz * m]; if (old.some(f => sdist(p, f) <= f[4] / 2)) { ok = [p[0], p[1], s[2], s[3], W]; break; } }
+      cn[i] = ok && clean(ok) ? ok : null; }
+    const cand = rp.concat(cn.filter(Boolean)), keep = new Array(cand.length).fill(false); let grew = true;
+    while (grew) { grew = false; for (let i = 0; i < cand.length; i++) if (!keep[i] && (old.some(f => touch(cand[i], f)) || cand.some((f, j) => keep[j] && touch(cand[i], f)))) { keep[i] = true; grew = true; } }
+    const add = cand.filter((_, i) => keep[i]);
     streets.push(...add);
     await PLAN(name, streets, { keep: ids, noGo: true, c: [(fx0 + fx1) / 2, (fz0 + fz1) / 2] }); P = window.__P;
     if (P.spots.length >= n) break; }
