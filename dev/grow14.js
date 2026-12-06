@@ -21,12 +21,18 @@ window.GROW = async (name, n, opt = {}) => {
     if (run) out.push(run); return out.filter(e => Math.hypot(e[2] - e[0], e[3] - e[1]) >= 25); };
   const streets = []; let P = null, ring = 0;
   for (ring = 1; ring <= (opt.maxRings || 3); ring++) { const D = 46 * ring, a = fx0 - D, b = fx1 + D, c = fz0 - D, e = fz1 + D, i0 = 46 * (ring - 1);
-    const add = []; add.push(...pieces(a, c, b, c), ...pieces(b, c, b, e), ...pieces(b, e, a, e), ...pieces(a, e, a, c));
+    const rp = [...pieces(a, c, b, c), ...pieces(b, c, b, e), ...pieces(b, e, a, e), ...pieces(a, e, a, c)], cn = [];
     // connectors from the previous ring (or the planned streets) out to this ring, every ~120 m on each side
     const sides = [[a, b, 'x', c, fz0 - i0], [a, b, 'x', e, fz1 + i0], [c, e, 'z', a, fx0 - i0], [c, e, 'z', b, fx1 + i0]];
     for (const [p0, p1, ax, outer, inner] of sides) { const k = Math.max(1, Math.round((p1 - p0) / 120));
       for (let j = 1; j < k + (k === 1 ? 1 : 0); j++) { const t = k === 1 ? (p0 + p1) / 2 : p0 + (p1 - p0) * j / k;
-        const s = ax === 'x' ? [t, inner, t, outer, W] : [inner, t, outer, t, W]; if (clean(s)) add.push(s); } }
+        const s = ax === 'x' ? [t, inner, t, outer, W] : [inner, t, outer, t, W]; if (clean(s)) cn.push(s); } }
+    // keep only connected streets: a connector must start on an existing street and end on a ring piece; a ring piece must meet a kept connector
+    const sdist = (p, e) => { const [x1, z1, x2, z2] = e, dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz; let t = ((p[0] - x1) * dx + (p[1] - z1) * dz) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(p[0] - x1 - t * dx, p[1] - z1 - t * dz); };
+    const old = (d.ext || []).concat(streets), on = (p, L) => L.some(e => sdist(p, e) <= e[4] / 2 + 2);
+    const add = [], cOK = cn.filter(s => on([s[0], s[1]], old) && on([s[2], s[3]], rp));
+    const rOK = rp.filter(r => cOK.some(s => sdist([s[2], s[3]], r) <= W / 2 + 2));
+    add.push(...rOK, ...cOK.filter(s => on([s[2], s[3]], rOK)));
     streets.push(...add);
     await PLAN(name, streets, { keep: ids, noGo: true, c: [(fx0 + fx1) / 2, (fz0 + fz1) / 2] }); P = window.__P;
     if (P.spots.length >= n) break; }
