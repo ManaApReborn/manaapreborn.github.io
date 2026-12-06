@@ -2,6 +2,7 @@
 // GROW(name, n): adds rings of new streets around the city's planned streets (46 m apart) with connector streets,
 // drops any street piece that would touch a main road / rail / water / park (basemap), a baked city object, water in
 // the town model, or an existing house; then PLAN() finds house spots beside the new streets (nearest the centre first).
+const segRect = (e, pad = 0) => { const [x1, z1, x2, z2, w] = e, L = Math.hypot(x2 - x1, z2 - z1); return corners((x1 + x2) / 2, (z1 + z2) / 2, Math.atan2(x2 - x1, z2 - z1), w + 2 * pad, L + 2 * pad); };
 window.GROW = async (name, n, opt = {}) => {
   const d = __D.designs.find(x => x.d === name); await GO(name, 16.4, 0, 0, 0, 0);
   const G = GRID2(d, d.ext || []), O = await OBS(d.lat, d.lng, 15); window.__O = O;
