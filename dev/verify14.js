@@ -104,3 +104,16 @@ window.SPOTPX = async (name, spots) => { const d = __D.designs.find(x => x.d ===
 // FILLPX(name, n, ignore): FILL2 candidates, kept only if the screen shows no road under them (with margin)
 window.FILLPX = async (name, n, ignore = []) => { const r = await FILL2(name, n * 10, ignore); const px = await SPOTPX(name, r.spots.map(s => [s[0], s[1], s[2]]));
   const ok = r.spots.filter((s, i) => px[i] === 0); return { name, cand: r.spots.length, n: Math.min(n, ok.length), spots: ok.slice(0, n) }; };
+// CZONE(name): the civic centre (monument / central park) = area around the design centre enclosed by the first road
+// ring, measured on screen (road-grey pixels) along 32 rays. Returns a polygon in design metres.
+window.CZONE = async (name) => { const d = __D.designs.find(x => x.d === name); await GO(name, 16.4); const L = __map.getLayer('houses3d').implementation;
+  for (const k in L.towns) if (k.startsWith('c:') && L.towns[k].sc) L.towns[k].sc.visible = false;
+  const kx = 111320 * Math.cos(d.lat * Math.PI / 180), cx = (d.box[0] + d.box[1]) / 2, cz = (d.box[2] + d.box[3]) / 2;
+  __map.jumpTo({ center: [d.lng + cx / kx, d.lat - cz / 110574], zoom: 18.2, pitch: 0, bearing: 0 }); const px = await SHOT(); const c = __map.getCanvas(), W = c.width, H = c.height;
+  const road = (x, z) => { const p = __map.project([d.lng + x / kx, d.lat - z / 110574]), X = Math.round(p.x * W / c.clientWidth), Y = H - 1 - Math.round(p.y * H / c.clientHeight); if (X < 0 || Y < 0 || X >= W || Y >= H) return null; const i = (Y * W + X) * 4; return ROADPX(px[i], px[i + 1], px[i + 2]); };
+  const poly = []; for (let a = 0; a < 32; a++) { const t = a / 32 * Math.PI * 2, ux = Math.cos(t), uz = Math.sin(t); let r = 0, hit = false;
+    for (r = 4; r < 160; r += 1) { const q = road(cx + ux * r, cz + uz * r); if (q === null) break; if (q) { hit = true; break; } } poly.push([cx + ux * (hit ? r : 0), cz + uz * (hit ? r : 0)]); }
+  for (const k in L.towns) if (k.startsWith('c:') && L.towns[k].sc) L.towns[k].sc.visible = true;
+  const rs = poly.map(([x, z]) => Math.hypot(x - cx, z - cz)).sort((a, b) => a - b), med = rs[16];
+  return { name, c: [cx, cz], poly, rmed: med }; };
+window.inAny = (P, x, z) => { let ins = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) ins = !ins; } return ins; };

@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12061407';
+const BUILD='12061408';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -419,6 +419,28 @@ function blockedFor(d) { const B = [], kx = 111320 * Math.cos(d.lat * Math.PI / 
   for (const h of DATA.houses) { if (h.z) continue; const x = (h.lng - d.lng) * kx, z = (d.lat - h.lat) * 110574; if (x < bx[0] - 450 || x > bx[1] + 450 || z < bx[2] - 450 || z > bx[3] + 450) continue;
     B.push(rectC(x, z, h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2, (h.dx ? 30 : 12.5) + 2, (h.dx ? 24 : 12.5) + 2)); }
   return B; }
+// Day 14: debris cleanup. Small upright objects (lamps, poles, bits <= 8 m, not trees) that stand on bare land, with no ground,
+// road or grass within 3 m (left over after streets/parks were reshaped), are hidden, which frees the space for houses.
+function cleanDebris(root) { root.updateMatrixWorld(true); const C = 2, G = new Map(), key = (x, z) => Math.floor(x / C) + ',' + Math.floor(z / C);
+  const M = new THREE.Matrix4(), v = [0, 0, 0].map(() => new THREE.Vector3()), flatsL = [], objs = [];
+  const leafy = c => (c.g > c.r * 1.15 && c.g > c.b * 1.15) || ['7a5536', '7a4a2a', '8a5a3b', '7a5a3c', '6b4a2b'].includes(c.getHexString());
+  root.traverse(m => { if (!m.isMesh || !m.geometry || !m.visible) return; m.geometry.computeBoundingBox(); const gb = m.geometry.boundingBox;
+    const mats = m.isInstancedMesh ? [...Array(m.count).keys()].map(i => { m.getMatrixAt(i, M); return [i, M.clone().premultiply(m.matrixWorld)]; }) : [[-1, m.matrixWorld]];
+    for (const [i, mw] of mats) { const b = gb.clone().applyMatrix4(mw); if (b.isEmpty() || (b.max.x - b.min.x) === 0) continue; const sz = Math.max(b.max.x - b.min.x, b.max.z - b.min.z), flat = b.max.y - b.min.y < .6 && b.max.y < 2.5;
+      const thin = flat && sz <= 8 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) < 1.5;   // a lying stick / fence bit, not ground
+      if (flat && !thin) flatsL.push([m, mw]); else if (thin || (sz <= 12 && b.max.y < 12 && (!(m.material && m.material.color && leafy(m.material.color)) || b.max.y - b.min.y < 2))) objs.push([m, i, b]); } });   // low green bits are not trees
+  // ground cells from the triangles of every larger flat (ground, roads, grass, plazas, new streets)
+  for (const [m, mw] of flatsL) { const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count;
+    for (let t = 0; t + 2 < n; t += 3) { for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(p, ix ? ix.getX(t + k) : t + k).applyMatrix4(mw);
+      const x0 = Math.min(v[0].x, v[1].x, v[2].x), x1 = Math.max(v[0].x, v[1].x, v[2].x), z0 = Math.min(v[0].z, v[1].z, v[2].z), z1 = Math.max(v[0].z, v[1].z, v[2].z);
+      if ((x1 - x0) * (z1 - z0) > 4e5) continue; const ar = (v[1].x - v[0].x) * (v[2].z - v[0].z) - (v[2].x - v[0].x) * (v[1].z - v[0].z); if (Math.abs(ar) < 1e-6) continue;
+      for (let x = Math.floor(x0 / C) * C; x <= x1; x += C) for (let z = Math.floor(z0 / C) * C; z <= z1; z += C) { const px = x + C / 2, pz = z + C / 2;
+        const w0 = ((v[1].x - px) * (v[2].z - pz) - (v[2].x - px) * (v[1].z - pz)) / ar, w1 = ((v[2].x - px) * (v[0].z - pz) - (v[0].x - px) * (v[2].z - pz)) / ar;
+        if (w0 >= -.2 && w1 >= -.2 && 1 - w0 - w1 >= -.2) G.set(key(px, pz), 1); } } }
+  if (G.size < 50) return 0; let n = 0; const ctr = new THREE.Vector3(), Z = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (const [m, i, b] of objs) { b.getCenter(ctr); let near = false; for (let dx = -1; dx <= 1 && !near; dx++) for (let dz = -1; dz <= 1 && !near; dz++) if (G.has(key(ctr.x + dx * C * 1.5, ctr.z + dz * C * 1.5))) near = true;
+    if (near) continue; if (i >= 0) { m.setMatrixAt(i, Z); m.instanceMatrix.needsUpdate = true; } else m.visible = false; n++; }
+  return n; }
 function cutObjs(root, B) { if (!B.length) return; root.updateMatrixWorld(true); const M = new THREE.Matrix4(), c = new THREE.Vector3();
   // flat plates (paddy fields, lawns) under a new street or house are lifted out, so the street is not hidden under them
   const fieldCol = m => { const c = m.material && m.material.color; if (!c) return false; return (c.g >= c.r * .95 && c.g > c.b * 1.4) || (c.r >= c.g && c.g >= c.b && c.r > .3 && c.r < .66 && c.r - c.b > .12 && c.r - c.b < .4); };
@@ -722,7 +744,7 @@ function threeLayer() {
           this.loader.loadZ(d.slug, g => { const mc = maplibregl.MercatorCoordinate.fromLngLat([d.lng, d.lat], 0);
             g.scene.scale.setScalar(DATA.scale);
             const flats = []; g.scene.updateMatrixWorld(true);
-            { if (d.fix) shrinkIn(g.scene, d.fix); if (d.mv) moveIn(g.scene, d.mv); const B = blockedFor(d); if (d.pk) clearParks(g.scene, d.pk, d.box, false, B); if (d.clr) clearParks(g.scene, d.clr, d.box, true, B); cutObjs(g.scene, B); if (d.grass) addGrass(g.scene, d.grass, DATA.scale); if (d.ext) { extRoads(g.scene, d.ext, DATA.scale); g.scene.updateMatrixWorld(true); } const kx = 111320 * Math.cos(d.lat * Math.PI / 180); for (const h of DATA.houses) if (h.z && (h.f || h.dx) && h.d === d.d) bakedFloors(g.scene, (h.lng - d.lng) * kx, (d.lat - h.lat) * 110574, Math.max(h.f || 0, h.dx ? 1 : 0), h.id, h.dx); g.scene.updateMatrixWorld(true); }
+            { if (d.fix) shrinkIn(g.scene, d.fix); if (d.mv) moveIn(g.scene, d.mv); const B = blockedFor(d); if (d.pk) clearParks(g.scene, d.pk, d.box, false, B); if (d.clr) clearParks(g.scene, d.clr, d.box, true, B); cutObjs(g.scene, B); if (d.grass) addGrass(g.scene, d.grass, DATA.scale); if (d.ext) { extRoads(g.scene, d.ext, DATA.scale); g.scene.updateMatrixWorld(true); } try { cleanDebris(g.scene); } catch (e) { console.warn('debris', e); } const kx = 111320 * Math.cos(d.lat * Math.PI / 180); for (const h of DATA.houses) if (h.z && (h.f || h.dx) && h.d === d.d) bakedFloors(g.scene, (h.lng - d.lng) * kx, (d.lat - h.lat) * 110574, Math.max(h.f || 0, h.dx ? 1 : 0), h.id, h.dx); g.scene.updateMatrixWorld(true); }
             g.scene.traverse(x => { if (!x.isMesh) return; x.geometry.computeBoundingBox(); const bb = x.geometry.boundingBox.clone().applyMatrix4(x.matrixWorld);
               if (bb.max.y - bb.min.y < .6) flats.push([bb.max.y, (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z), x]); });
             // ground layers (grass, sand, water, walks, roads, dashes) are painted bottom-up instead of depth-tested against each other:
