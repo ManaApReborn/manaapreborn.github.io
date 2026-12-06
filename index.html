@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD = '12061740';
+const BUILD = '12061825';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -574,12 +574,12 @@ function ringPlan(hall) {
   // every other district gets bigger rows (up to 2.4 m) so its names fill its whole slice: a clean round ring, no ragged ends.
   const { RI, RE, R0, CW, HD } = RING;
   const fit = (b, rh) => { const cw = CW * rh / .9, rows = []; let r = RI + HD + rh, i = 0;
-    while (i < b.names.length) { if (r > RE - rh / 2 && r < R0) r = R0 + rh / 2 + .3; const c = Math.max(1, Math.floor((b.th * r - 1.4) / cw)); rows.push({ r, ids: b.names.slice(i, i + c), c }); i += c; r += rh; }
+    while (i < b.names.length) { if (r > RE - rh / 2 && r < R0) r = R0 + rh / 2 + .3; const c = Math.floor((b.th * (r - rh / 2) - 1.6) / cw); if (c < 1) { r += rh; continue; } rows.push({ r, ids: b.names.slice(i, i + c), c }); i += c; r += rh; }   // a row never gets wider than its slice
     return { rows, end: r - rh / 2 }; };
   for (const b of B) { const hs = DATA.houses.filter(x => x.d === b.d), gold = hs.filter(x => x.dx).map(x => x.id).sort(), ids = hs.filter(x => !x.dx).map(x => x.id).sort((p, q) => p.toLowerCase() < q.toLowerCase() ? -1 : 1);
     b.names = [...gold.map(x => [x, 1]), ...ids.map(x => [x, 0])]; b.th = b.a1 - b.a0; }
   let Rout = Math.max(R0 + 25, ...B.map(b => fit(b, .8).end + 1.2)); Rout = Math.ceil(Rout);
-  for (const b of B) { let lo = .8, hi = 2.4; if (fit(b, hi).end <= Rout - .6) lo = hi; else for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (fit(b, m).end <= Rout - .6) lo = m; else hi = m; }
+  for (const b of B) { let lo = .8, hi = 1.5; if (fit(b, hi).end <= Rout - .6) lo = hi; else for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (fit(b, m).end <= Rout - .6) lo = m; else hi = m; }
     const f = fit(b, lo); b.rh = lo; b.rows = f.rows; b.end = f.end; }
   const RC = Rout + 6 + RING.RES + 48;   // tower arc centre: ring, walk, reserve lawn, then the tower ground (96 m deep)
   return window.__ring = { B, Rout, RC }; }
