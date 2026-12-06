@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>AP Reborn dev: Day 14 house spots</title>
+<style>body{margin:0;font:13px monospace}iframe{width:800px;height:800px;border:0;display:block}#st{padding:6px;background:#ffd}#out{white-space:pre-wrap;word-break:break-all;padding:6px}</style></head>
+<body><div id="st">starting…</div><pre id="out"></pre><iframe id="fr" src="/index.html?v=dev14"></iframe>
+<script>
+// Dev tool (not linked from the site): runs the Day 11/12 planners inside the live site and prints free house spots.
+// HQ cities: PLAN() spots on the planned streets, nearest the centre first. Villages: VPLACE() spiral, basemap-clean.
+const JOB = { hq: { Eluru: 1, Guntur: 1, Nellore: 4, Kakinada: 1, Chittoor: 1 },
+  vil: [['Palasa'], ['Gudivada'], ['Markapur'],
+        ['Perumallapalli', 'Perumallapalle, Tirupati Rural, Andhra Pradesh'], ['Tamarakollu', 'Tamarakollu, Kaikaluru, Andhra Pradesh'],
+        ['Madigubba', 'Madigubba, Atmakur, Anantapur, Andhra Pradesh'], ['Tada', 'Tada, Tirupati, Andhra Pradesh']] };
+const st = t => document.getElementById('st').textContent = t, sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const fr = document.getElementById('fr'); let W;
+  for (let i = 0; i < 600; i++) { W = fr.contentWindow; if (W && W.__map && W.__map.loaded()) break; await sleep(500); }
+  st('map ready, loading tools');
+  W.__D = await (await fetch('/data.json?x=' + Date.now())).json();
+  for (const f of ['t11.js', 'plan12.js']) W.eval(await (await fetch('/dev/' + f + '?x=' + Date.now())).text());
+  W.eval(`window.SHOWG = () => {}; window.AXES = () => {};
+    window.LOC = (d, h) => { const kx = 111320 * Math.cos(d.lat * Math.PI / 180); return [(h.lng - d.lng) * kx, (d.lat - h.lat) * 110574]; };
+    window.NEAR = (d, r) => __D.houses.filter(h => Math.hypot(...LOC(d, h)) < r + Math.max(-d.box[0], d.box[1], -d.box[2], d.box[3]));
+    window.GO = async (name, z) => { const d = __D.designs.find(x => x.d === name); __map.jumpTo({ center: [d.lng, d.lat], zoom: z, pitch: 0, bearing: 0 });
+      for (let i = 0; i < 400; i++) { const t = __map.getLayer('houses3d').implementation.towns[d.slug]; if (t && t.sc) break; await new Promise(r => setTimeout(r, 300)); }
+      await new Promise(r => { if (__map.loaded() && __map.areTilesLoaded()) setTimeout(r, 400); else __map.once('idle', () => setTimeout(r, 400)); }); };`);
+  const res = { hq: {}, vil: {}, err: [] };
+  for (const [name, n] of Object.entries(JOB.hq)) { st('PLAN ' + name);
+    try { const d = W.__D.designs.find(x => x.d === name), keep = W.__D.houses.filter(h => h.d === name && !h.z).map(h => h.id);
+      const r = await W.PLAN(name, d.ext || [], { keep }); const kx = 111320 * Math.cos(d.lat * Math.PI / 180);
+      res.hq[name] = { prob: r.prob.length, nspots: r.spots, spots: W.__P.spots.slice(0, n + 2).map(s => [+(d.lat - s.z / 110574).toFixed(6), +(d.lng + s.x / kx).toFixed(6), s.y, s.x, s.z]) };
+    } catch (e) { res.err.push([name, String(e)]); } }
+  for (const [town, q] of JOB.vil) { st('VPLACE ' + town);
+    try { let lat = 0, lng = 0, src = 'houses';
+      if (q) { const g = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=' + encodeURIComponent(q))).json(); if (!g.length) { res.err.push([town, 'geocode none']); continue; } lat = +g[0].lat; lng = +g[0].lon; src = g[0].display_name; await sleep(1100); }
+      res.vil[town] = { src, at: [lat, lng], spots: await W.VPLACE(town, 1, lat, lng) };
+    } catch (e) { res.err.push([town, String(e)]); } }
+  st('DONE'); document.getElementById('out').textContent = 'RESULT14 ' + JSON.stringify(res);
+})();
+</script></body></html>
