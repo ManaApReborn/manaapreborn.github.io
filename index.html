@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD = '12061825';
+const BUILD = '12061840';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -572,14 +572,16 @@ function ringPlan(hall) {
     if (!B.find(b => b.d === n.slice(6))) B.push({ d: n.slice(6), a0: c + lo, a1: c + hi, ac: c + (lo + hi) / 2 }); });
   // Day 14e: AUTO-FIT. All slices end on one circle (Rout). The biggest district sets Rout at the smallest row size (0.8 m);
   // every other district gets bigger rows (up to 2.4 m) so its names fill its whole slice: a clean round ring, no ragged ends.
-  const { RI, RE, R0, CW, HD } = RING;
-  const fit = (b, rh) => { const cw = CW * rh / .9, rows = []; let r = RI + HD + rh, i = 0;
-    while (i < b.names.length) { if (r > RE - rh / 2 && r < R0) r = R0 + rh / 2 + .3; const c = Math.floor((b.th * (r - rh / 2) - 1.6) / cw); if (c < 1) { r += rh; continue; } rows.push({ r, ids: b.names.slice(i, i + c), c }); i += c; r += rh; }   // a row never gets wider than its slice
+  const { RI, RE, R0, CW, HD } = RING, MG = document.createElement('canvas').getContext('2d');
+  const fit = (b, rh) => { const cw = CW * rh / .9 * b.k, rows = []; let r = RI + HD + rh, i = 0;
+    while (i < b.names.length) { if (r > RE - rh / 2 && r < R0) r = R0 + rh / 2 + .3; const c = Math.floor((b.th * (r - rh / 2) - 2.4) / cw); if (c < 1) { r += rh; continue; } rows.push({ r, ids: b.names.slice(i, i + c), c }); i += c; r += rh; }   // a row never gets wider than its slice
     return { rows, end: r - rh / 2 }; };
   for (const b of B) { const hs = DATA.houses.filter(x => x.d === b.d), gold = hs.filter(x => x.dx).map(x => x.id).sort(), ids = hs.filter(x => !x.dx).map(x => x.id).sort((p, q) => p.toLowerCase() < q.toLowerCase() ? -1 : 1);
-    b.names = [...gold.map(x => [x, 1]), ...ids.map(x => [x, 0])]; b.th = b.a1 - b.a0; }
+    b.names = [...gold.map(x => [x, 1]), ...ids.map(x => [x, 0])]; b.th = b.a1 - b.a0;
+    // one text size per district: columns are made wide enough for its longest name at 14 px (no per-name shrinking)
+    MG.font = '800 14px Poppins'; const lw = Math.max(0, ...b.names.map(([id]) => MG.measureText('@' + id).width)); b.k = 1; }   // (kept at 1: wider columns made the ring far too big)
   let Rout = Math.max(R0 + 25, ...B.map(b => fit(b, .8).end + 1.2)); Rout = Math.ceil(Rout);
-  for (const b of B) { let lo = .8, hi = 1.5; if (fit(b, hi).end <= Rout - .6) lo = hi; else for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (fit(b, m).end <= Rout - .6) lo = m; else hi = m; }
+  for (const b of B) { let lo = .8, hi = 1.1;   // similar text size everywhere (neat) if (fit(b, hi).end <= Rout - .6) lo = hi; else for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (fit(b, m).end <= Rout - .6) lo = m; else hi = m; }
     const f = fit(b, lo); b.rh = lo; b.rows = f.rows; b.end = f.end; }
   const RC = Rout + 6 + RING.RES + 48;   // tower arc centre: ring, walk, reserve lawn, then the tower ground (96 m deep)
   return window.__ring = { B, Rout, RC }; }
@@ -617,7 +619,7 @@ function nameRing(P, tmpl) {
     arc(R0 - .6, E, e0, e1, .07, mat.navy); strip(e0, R0, E, .45, .1, mat.gold); strip(e1, R0, E, .45, .1, mat.gold); arc(E - .3, E + .3, e0, e1, .1, mat.gold); }
   
   // text atlas: every header and name row is one cell; cells stack in strips of SW px
-  const cells = []; for (const b of B) { cells.push({ b, hd: 1, w: Math.floor((b.th * (RI + HD / 2 + .3) - 1.4) / CW * PXW), h: Math.round(HD / RH * PXH) }); for (const rw of b.rows) cells.push({ b, rw, w: rw.c * PXW, h: PXH }); if (b.end < Rout - 10) cells.push({ b, ph: 1, r: (Math.max(b.end, R0) + Rout) / 2, w: Math.floor((b.th * Math.max(b.end, R0) - 1.4) / CW * PXW * .8), h: PXH * 2 }); }
+  const cells = []; for (const b of B) { cells.push({ b, hd: 1, w: Math.floor((b.th * (RI + HD / 2 + .3) - 1.4) / CW * PXW), h: Math.round(HD / RH * PXH) }); for (const rw of b.rows) cells.push({ b, rw, w: Math.round(rw.c * PXW * b.k), h: PXH }); if (b.end < Rout - 10) cells.push({ b, ph: 1, r: (Math.max(b.end, R0) + Rout) / 2, w: Math.floor((b.th * Math.max(b.end, R0) - 1.4) / CW * PXW * .8), h: PXH * 2 }); }
   const SW = Math.max(...cells.map(c => c.w)), H = 4096, cvs = []; let cx = 0, cy = 0, cur = null;
   const newCv = () => { const c = document.createElement('canvas'); c.width = Math.min(4096, SW * 4); c.height = H; const g = c.getContext('2d'); g.fillStyle = '#0e1b3d'; g.fillRect(0, 0, c.width, H); cur = { c, g }; cvs.push(cur); cx = 0; cy = 0; };
   newCv(); for (const c of cells) { if (cy + c.h > H) { cy = 0; cx += SW; if (cx + SW > cur.c.width) newCv(); } c.cv = cvs.length - 1; c.x = cx; c.y = cy; cy += c.h; }
@@ -626,7 +628,7 @@ function nameRing(P, tmpl) {
     if (c.hd) { const n = c.b.names.length; g.fillStyle = '#ffd23f'; g.fillRect(0, 0, c.w, c.h); g.fillStyle = '#0e1b3d'; g.textAlign = 'center'; fit(g, c.b.d.toUpperCase(), c.w - 16, Math.round(c.h * .5), 900); g.fillText(c.b.d.toUpperCase(), c.w / 2, c.h * .36);
       g.font = `800 ${Math.round(c.h * .24)}px Poppins`; g.fillText(n ? `${n} ${n === 1 ? 'PERU' : 'PERLU'}` : 'MEE PERU IKKADA? ✨', c.w / 2, c.h * .78); }
     else if (c.ph) { g.textAlign = 'center'; g.fillStyle = 'rgba(255,210,63,.55)'; fit(g, 'MEE PERU IKKADA? ✨', c.w - 10, 26, 800); g.fillText('MEE PERU IKKADA? ✨', c.w / 2, c.h / 2); }
-    else { g.textAlign = 'left'; c.rw.ids.forEach(([id, gd], k) => { const x = k * PXW; if (gd) { g.fillStyle = 'rgba(255,210,63,.2)'; g.fillRect(x + 2, 1, PXW - 4, PXH - 2); g.fillStyle = '#ffd23f'; } else g.fillStyle = 'rgba(255,255,255,.94)'; fit(g, '@' + id, PXW - 8, 14, gd ? 800 : 600); g.fillText('@' + id, x + 4, PXH / 2 + 1); }); }
+    else { g.textAlign = 'left'; c.rw.ids.forEach(([id, gd], k) => { const cwp = PXW * c.b.k, x = k * cwp; if (gd) { g.fillStyle = 'rgba(255,210,63,.2)'; g.fillRect(x + 2, 1, cwp - 4, PXH - 2); g.fillStyle = '#ffd23f'; } else g.fillStyle = 'rgba(255,255,255,.94)'; fit(g, '@' + id, cwp - 8, 14, gd ? 800 : 600); g.fillText('@' + id, x + 4, PXH / 2 + 1); }); }
     g.restore(); }
   const tms = cvs.map(({ c }) => { const t = tmpl.clone(); t.source = new t.source.constructor(c); t.flipY = true; t.anisotropy = 4; t.repeat.set(1, 1); t.offset.set(0, 0); t.needsUpdate = true;
     return new THREE.MeshStandardMaterial({ color: 0x000000, map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 1, roughness: 1 }); });
@@ -634,7 +636,8 @@ function nameRing(P, tmpl) {
   for (const c of cells) { const cw = cvs[c.cv].c.width, r = c.hd ? RI + HD / 2 + .3 : c.ph ? c.r : c.rw.r, sc = c.hd || c.ph ? 1 : c.b.rh / .9, wm = c.w / PXW * CW * sc, dm = c.hd ? HD - .2 : c.ph ? 1.8 : c.b.rh - .06;
     const geo = new THREE.BoxGeometry(wm, .02, dm), uv = geo.attributes.uv, u0 = c.x / cw, u1 = (c.x + c.w) / cw, v1 = 1 - c.y / H, v0 = 1 - (c.y + c.h) / H;
     for (let j = 0; j < uv.count; j++) uv.setXY(j, u0 + uv.getX(j) * (u1 - u0), v0 + uv.getY(j) * (v1 - v0));
-    const o = new THREE.Mesh(geo, tms[c.cv]); o.position.set(Math.cos(c.b.ac) * r, .12, Math.sin(c.b.ac) * r); o.rotation.y = Math.PI / 2 - c.b.ac; o.frustumCulled = false; root.add(o); }
+    const o = new THREE.Mesh(geo, tms[c.cv]); o.position.set(Math.cos(c.b.ac) * r, .27, Math.sin(c.b.ac) * r); /* above the hall's own gold borders (0.24) */ o.rotation.y = Math.PI / 2 - c.b.ac; o.frustumCulled = false; root.add(o);
+    (window.__ncells = window.__ncells || []).push({ d: c.b.d, k: c.hd ? 'hd' : c.ph ? 'ph' : 'row', r, wm, dm, ac: c.b.ac, e: ex.get(c.b) }); }
   const st = mergeStatic(root, { maps: true }); window.__nring = { cells: cells.length, cv: cvs.length, SW, Rout, merge: st };
   return root; }
 // ---------- Day 10: 26 district towers behind the AP Reborn Hall. 1 floor each + 1 floor per follower comment (DATA.towers) ----------
