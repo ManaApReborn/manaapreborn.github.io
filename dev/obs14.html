@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>AP Reborn dev: basemap obstacles</title>
+<style>body{margin:0;font:12px monospace}#out{white-space:pre-wrap;word-break:break-all;padding:6px}</style></head>
+<body><div id="st">starting…</div><pre id="out"></pre>
+<script type="module">
+// Dev tool (not linked from the site, needs no WebGL): reads OpenFreeMap vector tiles around points and prints
+// roads / rail / waterways (lines) and water / parks / green land (polygons) in local metres (x east, z south).
+// ?p=Name:lat:lng:R,Name:lat:lng:R   or   ?g=Name:query  (geocoded with Nominatim first, R=400)
+import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2/+esm';
+import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4/+esm';
+const st = t => document.getElementById('st').textContent = t, sleep = ms => new Promise(r => setTimeout(r, ms));
+const LINE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'rail', 'transit', 'busway', 'raceway']);
+const WW = new Set(['river', 'canal', 'stream', 'drain', 'ditch']);
+const GLU = new Set(['park', 'cemetery', 'pitch', 'stadium', 'playground', 'golf_course', 'grass']), GLC = new Set(['wood', 'forest', 'grass', 'wetland', 'scrub', 'meadow']);
+(async () => {
+  const q = new URLSearchParams(location.search), pts = [];
+  for (const s of (q.get('p') || '').split(',').filter(Boolean)) { const [n, a, b, r] = s.split(':'); pts.push([n, +a, +b, +r || 400]); }
+  for (const s of (q.get('g') || '').split(',').filter(Boolean)) { const [n, qq] = s.split(':'); st('geocode ' + n);
+    const g = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=' + encodeURIComponent(qq))).json(); await sleep(1100);
+    if (g.length) pts.push([n, +(+g[0].lat).toFixed(6), +(+g[0].lon).toFixed(6), 400, g[0].display_name]); else pts.push([n, 0, 0, 0, 'NOT FOUND']); }
+  const sty = await (await fetch('https://tiles.openfreemap.org/styles/liberty')).json(), tj = await (await fetch(sty.sources.openmaptiles.url)).json(), url = tj.tiles[0];
+  const out = {}, Z = 14, cache = {};
+  for (const [name, lat, lng, R, src] of pts) { if (!R) { out[name] = { src }; continue; } st('tiles ' + name);
+    const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110574, L = (p) => [Math.round(((p[0] - lng) * kx) * 2) / 2, Math.round(((lat - p[1]) * ky) * 2) / 2];
+    const tx = lo => Math.floor((lo + 180) / 360 * 2 ** Z), ty = la => Math.floor((1 - Math.log(Math.tan(la * Math.PI / 180) + 1 / Math.cos(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** Z);
+    const dlat = (R + 60) / ky, dlng = (R + 60) / kx, lines = [], polys = [];
+    for (let x = tx(lng - dlng); x <= tx(lng + dlng); x++) for (let y = ty(lat + dlat); y <= ty(lat - dlat); y++) {
+      const key = x + '/' + y; if (!cache[key]) cache[key] = new VectorTile(new Pbf(await (await fetch(url.replace('{z}', Z).replace('{x}', x).replace('{y}', y))).arrayBuffer()));
+      const vt = cache[key], near = c => Math.abs(c[0]) < R + 60 && Math.abs(c[1]) < R + 60;
+      const each = (ln, fn) => { const l = vt.layers[ln]; if (l) for (let i = 0; i < l.length; i++) fn(l.feature(i).toGeoJSON(x, y, Z)); };
+      const addL = (f, k) => { const g = f.geometry, LL = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []; for (const l of LL) { const c = l.map(L); if (c.some(near)) lines.push([k, c.flat()]); } };
+      const addP = (f, k) => { const g = f.geometry, PP = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []; for (const p of PP) { const c = p[0].map(L); if (c.some(near) || (Math.min(...c.map(v => v[0])) < 0 && Math.max(...c.map(v => v[0])) > 0 && Math.min(...c.map(v => v[1])) < 0 && Math.max(...c.map(v => v[1])) > 0)) polys.push([k, c.flat()]); } };
+      each('transportation', f => { const c = f.properties.class; if (LINE.has(c) && f.properties.brunnel !== 'tunnel') addL(f, c); });
+      each('waterway', f => { const c = f.properties.class; if (WW.has(c) && f.properties.brunnel !== 'tunnel') addL(f, c); });
+      each('water', f => addP(f, 'water')); each('park', f => addP(f, 'park'));
+      each('landuse', f => { if (GLU.has(f.properties.class)) addP(f, f.properties.class); });
+      each('landcover', f => { if (GLC.has(f.properties.class) || GLC.has(f.properties.subclass)) addP(f, f.properties.class); }); }
+    out[name] = { lat, lng, R, src, lines, polys }; }
+  st('DONE'); document.getElementById('out').textContent = 'OBS14 ' + JSON.stringify(out);
+})().catch(e => { st('ERR ' + e); });
+</script></body></html>
