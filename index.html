@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD='12061403';
+const BUILD='12061405';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -393,7 +393,7 @@ function extRoads(root, ext, s) {
   for (const [i, [x1, z1, x2, z2, w]] of ext.entries()) { const L0 = Math.hypot(x2 - x1, z2 - z1), e0 = endExt(i, 0), e1 = endExt(i, 1), L = L0 + e0 + e1, a = Math.atan2(x2 - x1, z2 - z1),
       cx = (x1 + x2) / 2 + (x2 - x1) / L0 * (e1 - e0) / 2, cz = (z1 + z2) / 2 + (z2 - z1) / L0 * (e1 - e0) / 2;
     const add = (geo, m, y, ox = 0) => { const o = new THREE.Mesh(geo, m); o.rotation.y = a; o.position.set((cx + ox * Math.cos(a)) / s, y / s, (cz - ox * Math.sin(a)) / s); o.scale.setScalar(1 / s); root.add(o); return o; };
-    add(new THREE.BoxGeometry(w + 3, .08, L + 3), walk, .06); add(new THREE.BoxGeometry(w, .1, L), road, .09);
+    add(new THREE.BoxGeometry(w + 3, .02, L + 3), walk, .09); add(new THREE.BoxGeometry(w, .02, L), road, .13);  // thin slabs: no dark side faces where streets overlap
     for (let d = -L / 2 + 5; d < L / 2 - 4; d += 8) { const o = new THREE.Mesh(new THREE.BoxGeometry(.35, .11, 4), dash); o.rotation.y = a; o.position.set((cx + d * Math.sin(a)) / s, .1 / s, (cz + d * Math.cos(a)) / s); o.scale.setScalar(1 / s); root.add(o); } }
 }
 // Day 8 TOP 50 winners (h.dx): duplex = 2 storeys + a car parked beside the house
