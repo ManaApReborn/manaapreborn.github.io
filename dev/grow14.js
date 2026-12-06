@@ -28,7 +28,7 @@ window.GROW = async (name, n, opt = {}) => {
       for (let j = 1; j < k + (k === 1 ? 1 : 0); j++) { const t = k === 1 ? (p0 + p1) / 2 : p0 + (p1 - p0) * j / k;
         const s = ax === 'x' ? [t, inner, t, outer, W] : [inner, t, outer, t, W]; if (clean(s)) add.push(s); } }
     streets.push(...add);
-    P = await PLAN(name, streets, { keep: ids, noGo: true, c: [(fx0 + fx1) / 2, (fz0 + fz1) / 2] });
+    await PLAN(name, streets, { keep: ids, noGo: true, c: [(fx0 + fx1) / 2, (fz0 + fz1) / 2] }); P = window.__P;
     if (P.spots.length >= n) break; }
   const kx = 111320 * Math.cos(d.lat * Math.PI / 180);
   return { name, rings: ring, streets: streets.map(e => e.map(v => +(+v).toFixed(1))), nsp: P.spots.length, prob: P.prob.length,
