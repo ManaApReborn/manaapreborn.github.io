@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD = '12061630';
+const BUILD = '12061710';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -563,7 +563,7 @@ function runFQ() {
 // ---------- Day 14: PERU RING — the name ring extended outside the AP Reborn Hall (r 102 → Rout) ----------
 // Each district's hall slice continues outward in the same angle. Names sit in rows; rows get more columns as the ring
 // widens. Rout grows by itself as followers grow (reserve lawn behind it), and the towers stand beyond the reserve.
-const RING = { LAWN: 200, RI: 54, RE: 84, R0: 102, RH: .9, CW: 6.6, HD: 3.6, PXW: 140, PXH: 20, RES: 46 };
+const RING = { LAWN: 200, RI: 54, RE: 84, R0: 86.6, RH: .9, CW: 6.6, HD: 3.6, PXW: 140, PXH: 20, RES: 46 };
 function ringPlan(hall) {
   const B = []; hall.updateMatrixWorld(true); const v = new THREE.Vector3();
   hall.traverse(o => { const n = o.isMesh && o.material && o.material.name; if (!n || !n.startsWith('BOARD|')) return; const p = o.geometry.attributes.position; let sx = 0, sz = 0;
@@ -579,7 +579,14 @@ function ringPlan(hall) {
   return window.__ring = { B, Rout, RC }; }
 function moveSign(hall, P) { hall.updateMatrixWorld(true); const v = new THREE.Vector3(), mv = [];   // the AMARAVATI sign (r ~100) steps out to the front path past the ring
   hall.traverse(o => { if (!o.isMesh || !o.geometry) return; o.geometry.computeBoundingBox(); o.geometry.boundingBox.getCenter(v); v.applyMatrix4(o.matrixWorld); const r = Math.hypot(v.x, v.z); if (r > 98.2 && r < 103) mv.push([o, v.x / r, v.z / r]); });
-  const d = P.Rout + 18 - 100; for (const [o, ux, uz] of mv) { o.position.x += ux * d; o.position.z += uz * d; } return mv.length; }
+  const d = P.Rout + 18 - 100; for (const [o, ux, uz] of mv) { o.position.x += ux * d; o.position.z += uz * d; }
+  // Day 14d: the Peru Ring now starts right at the hall rim (r 86.6), so trees / lamps on the hall's outer lawn band (r 86–98) go
+  const M4 = new THREE.Matrix4(), Z = new THREE.Matrix4().makeScale(0, 0, 0); let hid = 0;
+  hall.traverse(o => { if (!o.isMesh || !o.geometry) return;
+    if (o.isInstancedMesh) { let ch = false; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M4); v.setFromMatrixPosition(M4).applyMatrix4(o.matrixWorld); const r = Math.hypot(v.x, v.z); if (r > 86.4 && r < 98.6) { o.setMatrixAt(i, Z); ch = true; hid++; } } if (ch) o.instanceMatrix.needsUpdate = true; return; }
+    o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox; bb.getCenter(v); v.applyMatrix4(o.matrixWorld); const r = Math.hypot(v.x, v.z), sz = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+    if (r > 86.4 && r < 98.6 && sz < 12 && !mv.find(q => q[0] === o)) { o.visible = false; hid++; } });
+  return mv.length + hid; }
 function nameRing(P, tmpl) {
   const Group = Object.getPrototypeOf(THREE.Mesh.prototype).constructor, root = new Group(), { RI, R0, RH, CW, HD, PXW, PXH } = RING, { B, Rout, RC } = P;
   const bx = new THREE.BoxGeometry(1, 1, 1), BG = Object.getPrototypeOf(THREE.BoxGeometry.prototype).constructor, BA = bx.attributes.position.constructor; bx.dispose();
@@ -591,7 +598,7 @@ function nameRing(P, tmpl) {
     const o = new THREE.Mesh(g, m); o.frustumCulled = false; root.add(o); return o; };
   const strip = (a, r0, r1, w, y, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, .04, r1 - r0), m), r = (r0 + r1) / 2; o.position.set(Math.cos(a) * r, y, Math.sin(a) * r); o.rotation.y = Math.PI / 2 - a; o.frustumCulled = false; root.add(o); return o; };
   // ground: paving at the hall edge and outside the ring, reserve lawn for the ring to grow into, paths in the 4 hall gaps
-  arc(97.5, Math.min(Rout + 6 + RING.RES + 2, RING.LAWN), 0, Math.PI * 2, .005, mat.grass);   // LAWN: stays 8 m+ clear of the yellow roads arc(97.5, R0, 0, Math.PI * 2, .05, mat.walk); arc(Rout, Rout + 6, 0, Math.PI * 2, .05, mat.walk);
+  arc(85, Math.min(Rout + 6 + RING.RES + 2, RING.LAWN), 0, Math.PI * 2, .005, mat.grass);   // LAWN: stays 8 m+ clear of the yellow roads arc(Rout, Rout + 6, 0, Math.PI * 2, .05, mat.walk);
   const S = [...B].sort((p, q) => ((p.ac + 7) % (2 * Math.PI)) - ((q.ac + 7) % (2 * Math.PI)));
   for (let i = 0; i < S.length; i++) { const p = S[i], q = S[(i + 1) % S.length]; let g = q.a0 - p.a1; g = (g + 4 * Math.PI) % (2 * Math.PI); if (g < .1) continue;
     const ac = p.a1 + g / 2, far = Math.abs(Math.atan2(Math.sin(ac - 4.83), Math.cos(ac - 4.83))) < .05 ? RC : Math.abs(Math.atan2(Math.sin(ac - 1.68), Math.cos(ac - 1.68))) < .05 ? Rout + 26 : Rout + 6;
@@ -601,8 +608,8 @@ function nameRing(P, tmpl) {
   const ex = new Map(B.map(b => [b, [b.a0, b.a1]]));
   for (let i = 0; i < S.length; i++) { const p = S[i], q = S[(i + 1) % S.length]; let g = q.a0 - p.a1; g = (g + 4 * Math.PI) % (2 * Math.PI); if (g >= .1) continue; ex.get(p)[1] = p.a1 + g / 2; ex.get(q)[0] = q.a0 - g / 2; }
   for (const b of B) { const [e0, e1] = ex.get(b), E = b.end + 2.5; if (b.end <= R0) continue;   // each slice ends just past its last row (a little room for new names)
-    arc(R0, E, e0, e1, .07, mat.navy); strip(e0, R0, E, .45, .1, mat.gold); strip(e1, R0, E, .45, .1, mat.gold); arc(E - .3, E + .3, e0, e1, .1, mat.gold); }
-  for (const b of B) if (b.end > R0) { const [e0, e1] = ex.get(b); arc(R0 - .3, R0 + .3, e0, e1, .1, mat.gold); }
+    arc(R0 - .6, E, e0, e1, .07, mat.navy); strip(e0, R0, E, .45, .1, mat.gold); strip(e1, R0, E, .45, .1, mat.gold); arc(E - .3, E + .3, e0, e1, .1, mat.gold); }
+  
   // text atlas: every header and name row is one cell; cells stack in strips of SW px
   const cells = []; for (const b of B) { cells.push({ b, hd: 1, w: Math.floor((b.th * (RI + HD / 2 + .3) - 1.4) / CW * PXW), h: Math.round(HD / RH * PXH) }); for (const rw of b.rows) cells.push({ b, rw, w: rw.c * PXW, h: PXH }); }
   const SW = Math.max(...cells.map(c => c.w)), H = 4096, cvs = []; let cx = 0, cy = 0, cur = null;
