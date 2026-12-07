@@ -20,9 +20,9 @@
 :root{--navy:#1a2444;--gold:#ffd84a;--green:#3fae4f;--cream:#fffaf0;--ink:#1a2444;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;font-family:Poppins,system-ui,sans-serif;color:var(--ink);background:#cfe8ef}
-#map{position:absolute;inset:0}
+#map{position:absolute;inset:0;z-index:0;isolation:isolate}
 .card{background:var(--cream);border:2.5px solid var(--navy);border-radius:18px;box-shadow:0 4px 0 var(--navy)}
-#top{position:absolute;left:12px;right:12px;top:calc(10px + var(--safe-t));display:flex;flex-direction:column;gap:8px;max-width:440px;z-index:5;pointer-events:none}
+#top{position:absolute;left:12px;right:12px;top:calc(10px + var(--safe-t));display:flex;flex-direction:column;gap:8px;max-width:440px;z-index:8;pointer-events:none}
 #top>*{pointer-events:auto}
 #brand{display:flex;align-items:center;gap:10px;padding:8px 12px}
 #brand .logo{width:38px;height:38px;border-radius:12px;background:var(--navy);display:grid;place-items:center;font-size:21px;flex:none}
@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD = '12061840';
+const BUILD = '12071035';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
