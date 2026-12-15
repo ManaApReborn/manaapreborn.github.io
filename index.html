@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD = '12152010';
+const BUILD = '12152020';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -417,8 +417,9 @@ const inB = (B, x, z) => B.some(r => inRingB(x, z, r));
 const rectC = (X, Z, yaw, w, d) => { const c = Math.cos(yaw), s = Math.sin(yaw); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [X + a * w / 2 * c + b * d / 2 * s, Z - a * w / 2 * s + b * d / 2 * c]); };
 function blockedFor(d) { const B = [], kx = 111320 * Math.cos(d.lat * Math.PI / 180), bx = d.box;
   for (const [x1, z1, x2, z2, w] of (d.ext || [])) B.push(rectC((x1 + x2) / 2, (z1 + z2) / 2, Math.atan2(x2 - x1, z2 - z1), w + 5, Math.hypot(x2 - x1, z2 - z1) + 4));
-  for (const h of DATA.houses) { if (h.z) continue; const x = (h.lng - d.lng) * kx, z = (d.lat - h.lat) * 110574; if (x < bx[0] - 450 || x > bx[1] + 450 || z < bx[2] - 450 || z > bx[3] + 450) continue;
-    B.push(rectC(x, z, h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2, (h.dx ? 30 : 12.5) + 2, (h.dx ? 24 : 12.5) + 2)); }
+  const rC = Math.cos(d.rot || 0), rS = Math.sin(d.rot || 0);
+  for (const h of DATA.houses) { if (h.z) continue; const wx = (h.lng - d.lng) * kx, wz = (d.lat - h.lat) * 110574, x = rC * wx - rS * wz, z = rS * wx + rC * wz;   // world -> town frame (d.rot) if (x < bx[0] - 450 || x > bx[1] + 450 || z < bx[2] - 450 || z > bx[3] + 450) continue;
+    B.push(rectC(x, z, (h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2) - (d.rot || 0), (h.dx ? 30 : 12.5) + 2, (h.dx ? 24 : 12.5) + 2)); }
   return B; }
 // Day 14: debris cleanup. Small upright objects (lamps, poles, bits <= 8 m, not trees) that stand on bare land, with no ground,
 // road or grass within 3 m (left over after streets/parks were reshaped), are hidden, which frees the space for houses.
@@ -852,7 +853,7 @@ function threeLayer() {
               if (mt.map && x.renderOrder >= 0) { mt.polygonOffset = true; mt.polygonOffsetFactor = -6; mt.polygonOffsetUnits = -6; x.renderOrder = 2; } } });
             // each town gets its own scene + origin: keeps coordinates small so thin layers don't flicker (float precision)
             try { window.__merge = window.__merge || {}; window.__merge[d.slug] = mergeStatic(g.scene); } catch (e) { console.warn('merge', e); }
-            const sc = this.mkScene(); sc.add(g.scene);
+            const sc = this.mkScene(); if (d.rot) { const pv = new (Object.getPrototypeOf(THREE.Mesh.prototype).constructor)(); pv.rotation.y = d.rot; pv.add(g.scene); sc.add(pv); } else sc.add(g.scene);   // Day 16: d.rot turns a whole town about its origin (Vizag along Beach Road); its data houses are stored already turned
             this.towns[d.slug] = { sc, mc, ms: mc.meterInMercatorCoordinateUnits() }; m.triggerRepaint(); }, undefined, e => { console.warn('town fail', d.slug, e && e.message, e && e.stack); this.towns[d.slug] = null; }); } };
       m.on('moveend', check); check();
       // landmarks (AP Reborn Hall, Amaravati): metre-scale GLB; district boards are painted live from DATA
