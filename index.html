@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD = '12171420';
+const BUILD = '12211205';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -417,20 +417,80 @@ const inB = (B, x, z) => B.some(r => inRingB(x, z, r));
 const rectC = (X, Z, yaw, w, d) => { const c = Math.cos(yaw), s = Math.sin(yaw); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [X + a * w / 2 * c + b * d / 2 * s, Z - a * w / 2 * s + b * d / 2 * c]); };
 function blockedFor(d) { const B = [], kx = 111320 * Math.cos(d.lat * Math.PI / 180), bx = d.box;
   for (const [x1, z1, x2, z2, w] of (d.ext || [])) B.push(rectC((x1 + x2) / 2, (z1 + z2) / 2, Math.atan2(x2 - x1, z2 - z1), w + 5, Math.hypot(x2 - x1, z2 - z1) + 4));
+  for (const c of (d.civ || [])) B.push(rectC(c.x, c.z, 0, c.w + 10, c.d + 10));   // Day 17: hospital / school compounds keep clear of trees and props
   const rC = Math.cos(d.rot || 0), rS = Math.sin(d.rot || 0);
   for (const h of DATA.houses) { if (h.z) continue; const wx = (h.lng - d.lng) * kx, wz = (d.lat - h.lat) * 110574, x = rC * wx - rS * wz, z = rS * wx + rC * wz;   // world -> town frame (d.rot) if (x < bx[0] - 450 || x > bx[1] + 450 || z < bx[2] - 450 || z > bx[3] + 450) continue;
     B.push(rectC(x, z, (h.y !== undefined ? h.y : (h.r % 4) * Math.PI / 2) - (d.rot || 0), (h.dx ? 30 : 12.5) + 2, (h.dx ? 24 : 12.5) + 2)); }
   return B; }
-// Day 14: debris cleanup. Small upright objects (lamps, poles, bits <= 8 m, not trees) that stand on bare land, with no ground,
+// Day 17: a hospital and a school in every district city (design.civ = [{k:'h'|'s', x, z, w, d, yaw, f}] town-frame metres;
+// f = floors above the ground floor, set by the city's population: big cities tall blocks, small towns one low building).
+// Built from boxes only (no text): white hospital with red crosses + ambulance; cream school with a playground, flag and bus.
+function addCivic(root, civ, s) { if (!civ || !civ.length) return;
+  const mat = {}, M = (c, o = {}) => mat[c + JSON.stringify(o)] || (mat[c + JSON.stringify(o)] = new THREE.MeshStandardMaterial({ color: c, roughness: .85, ...o }));
+  for (const c of civ) { const g = new THREE.Mesh(new THREE.BoxGeometry(.01, .01, .01), M(0x74b85a)); g.visible = true;
+    g.position.set(c.x / s, 0, c.z / s); g.rotation.y = c.yaw || 0; g.scale.setScalar(1 / s); root.add(g);
+    // local frame: +z = front (the road side), x across; w along x, d along z (yaw 0 = front faces +z)
+    const W = (c.yaw && Math.abs(Math.sin(c.yaw)) > .5) ? c.d : c.w, D = (c.yaw && Math.abs(Math.sin(c.yaw)) > .5) ? c.w : c.d;
+    const box = (w, h, d, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); o.rotation.y = ry; g.add(o); return o; };
+    const cyl = (r, h, m, x, y, z, n = 12) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, n), m); o.position.set(x, y + h / 2, z); g.add(o); return o; };
+    box(W, .16, D, M(0x74b85a), 0, 0, 0);                                         // lawn pad (painted with the ground layers)
+    const f = c.f || 0, FH = f === 0 ? 5 : 3.8, H = FH * (f + 1);   // public buildings: taller storeys than houses (a 1-storey one is 5 m)
+    const windows = (bw, bd, x0, z0, floors, wm, band = 1.3) => { for (let i = 0; i <= floors; i++) { const y = FH * .32 + i * FH;
+        box(bw - 1.2, band, .12, wm, x0, y, z0 + bd / 2 + .06); box(bw - 1.2, band, .12, wm, x0, y, z0 - bd / 2 - .06);
+        box(.12, band, bd - 1.2, wm, x0 + bw / 2 + .06, y, z0); box(.12, band, bd - 1.2, wm, x0 - bw / 2 - .06, y, z0); } };
+    if (c.k === 'h') {
+      const wall = M(0xf6f7f9), glass = M(0x7fb7e0, { roughness: .3 }), red = M(0xd93a3a, { emissive: 0xd93a3a, emissiveIntensity: .35 }), trim = M(0xc9d3dc);
+      box(W - 2, .2, Math.min(9, D * .3), M(0xe2dccb), 0, .02, D / 2 - Math.min(9, D * .3) / 2 - .5);     // forecourt paving
+      const bw = Math.max(W * (f >= 2 ? .6 : .7), Math.min(16, W - 4)), bd = Math.max(D * .42, Math.min(10, D - 7)), bz = -D * .08;   // never smaller than a house
+      box(bw, H, bd, wall, 0, 0, bz); windows(bw, bd, 0, bz, f, glass); box(bw + .4, .5, bd + .4, trim, 0, H, bz);   // main block + parapet
+      if (f >= 2) { const ww = W * .24, wh = FH * Math.min(2, f); for (const sx of [-1, 1]) { const x = sx * (bw / 2 + ww / 2 - .2); box(ww, wh, bd * .8, wall, x, 0, bz); windows(ww, bd * .8, x, bz, Math.min(2, f) - 1, glass); box(ww + .3, .4, bd * .8 + .3, trim, x, wh, bz); } }
+      // red cross on the front facade (top floor) and on the roof
+      const cy = H - FH * .55, cz = bz + bd / 2 + .25, k = Math.min(3.2, 1.2 + f * .4);
+      box(k * 1.25, k * 1.25, .15, M(0xffffff), 0, cy - k * .62, cz - .05); box(k, k * .32, .2, red, 0, cy - k * .16, cz + .05); box(k * .32, k, .2, red, 0, cy - k * .5, cz + .05);
+      box(k * 2, .12, k * .6, red, 0, H + .5, bz); box(k * .6, .12, k * 2, red, 0, H + .5, bz);
+      if (f >= 4) { cyl(4.2, .14, M(0x3d4650), bw * .25, H + .5, bz, 24); box(.6, .16, 3.2, M(0xffffff), bw * .25 - 1, H + .6, bz); box(.6, .16, 3.2, M(0xffffff), bw * .25 + 1, H + .6, bz); box(2, .16, .5, M(0xffffff), bw * .25, H + .6, bz); }   // helipad "H"
+      // entrance canopy on two posts
+      box(7, .35, 4, M(0x2f7fbf), 0, 3.2, bz + bd / 2 + 2); for (const sx of [-3, 3]) box(.35, 3.2, .35, trim, sx, 0, bz + bd / 2 + 3.6);
+      if (f >= 1) { const az = D / 2 - 4.5, ax = W * .28;   // ambulance
+        box(2.3, 2.2, 5, M(0xffffff), ax, .3, az); box(2.32, .45, 5.02, red, ax, 1.2, az); box(2.1, 1.1, 1.4, M(0xffffff), ax, .3, az + 3.1); box(2, .6, .1, glass, ax, 1.3, az + 3.82); box(.8, .3, .5, M(0x2f7fbf, { emissive: 0x2f7fbf, emissiveIntensity: .6 }), ax, 2.5, az + 1.6);
+        for (const [x, z] of [[-1.1, -1.6], [1.1, -1.6], [-1.1, 2.6], [1.1, 2.6]]) { const t = cyl(.42, .3, M(0x222222), ax + x, .1, az + z); t.rotation.z = Math.PI / 2; } }
+      for (const [x, z] of [[-W / 2 + 2.5, D / 2 - 2.5], [W / 2 - 2.5, -D / 2 + 2.5], [-W / 2 + 2.5, -D / 2 + 2.5]]) { cyl(.25, 1.6, M(0x7a5536), x, 0, z); cyl(1.6, 2.4, M(0x3f9a4f), x, 1.5, z, 8); }
+    } else {
+      const wall = M(0xf2dfb0), roof = M(0xc0583a), glass = M(0x8fc3e4, { roughness: .3 }), trim = M(0xfaf3e0);
+      // building along the back, playground in front (towards the road)
+      const bd = Math.max(9, Math.min(14, D * .4)), bz = -D / 2 + bd / 2 + 1.5, bw = W * .78;   // one block at the back; the playground stays free in front
+      box(bw, H, bd, wall, 0, 0, bz); windows(bw, bd, 0, bz, f, glass, 1.1); box(bw + .5, .5, bd + .5, roof, 0, H, bz);
+      // (Day 17 fix: no L wing — it stood on the playground)
+      box(4.5, 3, 1, trim, 0, 0, bz + bd / 2 + .5); box(5, .4, 1.6, roof, 0, 3, bz + bd / 2 + .6);
+      { const FONT = { S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'], C: ['01111', '10000', '10000', '10000', '10000', '10000', '01111'], H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'], O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'] };
+        const word = 'SCHOOL', px = Math.min(bw * .86 / 35, bd * .62 / 7), x0 = -35 * px / 2, white = M(0xffffff, { emissive: 0xffffff, emissiveIntensity: .25 });   // 5x7 block letters, readable from the road side
+        [...word].forEach((ch, n) => FONT[ch].forEach((row, r) => { let a = -1; for (let k = 0; k <= 5; k++) { const on = row[k] === '1'; if (on && a < 0) a = k; if (!on && a >= 0) { box((k - a) * px, .12, px, white, x0 + (n * 6 + (a + k) / 2) * px, H + .5, bz - 3.5 * px + (r + .5) * px); a = -1; } } })); }                                // porch
+      const pz0 = bz + bd / 2 + 3, pz1 = D / 2 - 1.5, pw = W * .62, px = W * .1;
+      if (pz1 - pz0 > 5) { const pd = pz1 - pz0, pc = (pz0 + pz1) / 2;
+        box(pw, .18, pd, M(0xc9894f), px, .02, pc);                                   // playground (red earth)
+        const ln = M(0xffffff); box(pw - 2, .2, .25, ln, px, .03, pc - pd / 2 + 1); box(pw - 2, .2, .25, ln, px, .03, pc + pd / 2 - 1); box(.25, .2, pd - 2, ln, px - pw / 2 + 1, .03, pc); box(.25, .2, pd - 2, ln, px + pw / 2 - 1, .03, pc); box(.25, .2, pd - 2, ln, px, .03, pc);
+        for (const sx of [-1, 1]) { const x = px + sx * (pw / 2 - 1.6); box(.15, 2.2, .15, ln, x, 0, pc - 1.8); box(.15, 2.2, .15, ln, x, 0, pc + 1.8); box(.15, .15, 3.7, ln, x, 2.1, pc); } }
+      const fx = W / 2 - 3, fz = bz + bd / 2 + 2.5; cyl(.12, 8, M(0xdddddd), fx, 0, fz, 8);                                                     // flag
+      box(.05, .6, 2.4, M(0xff9933), fx, 7.1, fz + 1.25); box(.05, .6, 2.4, M(0xffffff), fx, 6.5, fz + 1.25); box(.05, .6, 2.4, M(0x138808), fx, 5.9, fz + 1.25);
+      if (f >= 1 || W >= 30) { const bx = -W / 2 + 3.2, bz2 = D / 2 - 6;   // school bus
+        box(2.4, 2.5, 8, M(0xf2b705), bx, .4, bz2); box(2.42, .7, 7, glass, bx, 1.8, bz2 - .3); box(2.42, .25, 8.02, M(0x222222), bx, 1.2, bz2);
+        for (const z of [-2.6, 2.6]) for (const x of [-1.2, 1.2]) { const t = cyl(.45, .3, M(0x222222), bx + x, .1, bz2 + z); t.rotation.z = Math.PI / 2; } }
+      // low compound wall with a gate gap at the front
+      const wm = M(0xe9dcc0), T = .5, Hh = 1.4; box(W, Hh, T, wm, 0, 0, -D / 2 + .25); box(T, Hh, D, wm, -W / 2 + .25, 0, 0); box(T, Hh, D, wm, W / 2 - .25, 0, 0);
+      const gap = 6, seg = (W - gap) / 2; box(seg, Hh, T, wm, -W / 2 + seg / 2, 0, D / 2 - .25); box(seg, Hh, T, wm, W / 2 - seg / 2, 0, D / 2 - .25);
+    }
+  }
+}
+// Day 14: debris cleanup. Small upright objects (lamps, poles, bits <= 8 m; Day 17: trees as well) that stand on bare land, with no ground,
 // road or grass within 3 m (left over after streets/parks were reshaped), are hidden, which frees the space for houses.
 function cleanDebris(root) { root.updateMatrixWorld(true); const C = 2, G = new Map(), key = (x, z) => Math.floor(x / C) + ',' + Math.floor(z / C);
-  const M = new THREE.Matrix4(), v = [0, 0, 0].map(() => new THREE.Vector3()), flatsL = [], objs = [];
+  const M = new THREE.Matrix4(), v = [0, 0, 0].map(() => new THREE.Vector3()), flatsL = [], objs = [], mergedT = [];
   const leafy = c => (c.g > c.r * 1.15 && c.g > c.b * 1.15) || ['7a5536', '7a4a2a', '8a5a3b', '7a5a3c', '6b4a2b'].includes(c.getHexString());
   root.traverse(m => { if (!m.isMesh || !m.geometry || !m.visible) return; m.geometry.computeBoundingBox(); const gb = m.geometry.boundingBox;
     const mats = m.isInstancedMesh ? [...Array(m.count).keys()].map(i => { m.getMatrixAt(i, M); return [i, M.clone().premultiply(m.matrixWorld)]; }) : [[-1, m.matrixWorld]];
     for (const [i, mw] of mats) { const b = gb.clone().applyMatrix4(mw); if (b.isEmpty() || (b.max.x - b.min.x) === 0) continue; const sz = Math.max(b.max.x - b.min.x, b.max.z - b.min.z), flat = b.max.y - b.min.y < .6 && b.max.y < 2.5;
       const thin = flat && sz <= 8 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) < 1.5;   // a lying stick / fence bit, not ground
-      if (flat && !thin) flatsL.push([m, mw]); else if (thin || (sz <= 12 && b.max.y < 12 && (!(m.material && m.material.color && leafy(m.material.color)) || b.max.y - b.min.y < 2))) objs.push([m, i, b]); } });   // low green bits are not trees
+      if (flat && !thin) flatsL.push([m, mw]); else if (thin || (sz <= 12 && b.max.y < 14) || (sz <= 16 && b.max.y < 26 && m.material && m.material.color && leafy(m.material.color))) objs.push([m, i, b]); else if (i < 0 && b.max.y < 14 && m.material && m.material.color && leafy(m.material.color)) mergedT.push(m); } });   // Day 17: trees too: a tree on bare land outside the city (no ground, road or grass under it) is hidden
   // ground cells from the triangles of every larger flat (ground, roads, grass, plazas, new streets)
   for (const [m, mw] of flatsL) { const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count;
     for (let t = 0; t + 2 < n; t += 3) { for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(p, ix ? ix.getX(t + k) : t + k).applyMatrix4(mw);
@@ -442,6 +502,15 @@ function cleanDebris(root) { root.updateMatrixWorld(true); const C = 2, G = new 
   if (G.size < 50) return 0; let n = 0; const ctr = new THREE.Vector3(), Z = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const [m, i, b] of objs) { b.getCenter(ctr); let near = false; for (let dx = -1; dx <= 1 && !near; dx++) for (let dz = -1; dz <= 1 && !near; dz++) if (G.has(key(ctr.x + dx * C * 1.5, ctr.z + dz * C * 1.5))) near = true;
     if (near) continue; if (i >= 0) { m.setMatrixAt(i, Z); m.instanceMatrix.needsUpdate = true; } else m.visible = false; n++; }
+  // Day 17: a merged mesh of many trees: each tree (connected part) with no ground under it is dropped out of sight
+  const bare = (x, z) => { for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (G.has(key(x + dx * C * 1.5, z + dz * C * 1.5))) return false; return true; };
+  for (const m of mergedT) { const p = m.geometry.attributes.position, ix = m.geometry.index, np = p.count, w = new THREE.Vector3();
+    const par = new Int32Array(np).map((_, k) => k), f = k => { while (par[k] !== k) { par[k] = par[par[k]]; k = par[k]; } return k; }, u = (a, b) => { a = f(a); b = f(b); if (a !== b) par[a] = b; };
+    const kk = new Map(); for (let k = 0; k < np; k++) { const q = p.getX(k).toFixed(3) + ',' + p.getY(k).toFixed(3) + ',' + p.getZ(k).toFixed(3); if (kk.has(q)) u(k, kk.get(q)); else kk.set(q, k); }
+    const cnt = ix ? ix.count : np; for (let k = 0; k < cnt; k += 3) { const a = ix ? ix.getX(k) : k; u(a, ix ? ix.getX(k + 1) : k + 1); u(a, ix ? ix.getX(k + 2) : k + 2); }
+    const CC = new Map(); for (let k = 0; k < np; k++) { w.fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld); const r = f(k); let c = CC.get(r); if (!c) CC.set(r, c = { v: [], x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }); c.v.push(k); c.x0 = Math.min(c.x0, w.x); c.x1 = Math.max(c.x1, w.x); c.z0 = Math.min(c.z0, w.z); c.z1 = Math.max(c.z1, w.z); }
+    let ch = false; for (const c of CC.values()) { if (Math.max(c.x1 - c.x0, c.z1 - c.z0) >= 14 || !bare((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)) continue; const k0 = c.v[0]; for (const k of c.v) p.setXYZ(k, p.getX(k0), p.getY(k0) - 60, p.getZ(k0)); ch = true; n++; }
+    if (ch) { p.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); } }
   return n; }
 function cutObjs(root, B) { if (!B.length) return; root.updateMatrixWorld(true); const M = new THREE.Matrix4(), c = new THREE.Vector3();
   // flat plates (paddy fields, lawns) under a new street or house are lifted out, so the street is not hidden under them
@@ -839,7 +908,7 @@ function threeLayer() {
           this.loader.loadZ(d.slug, g => { const mc = maplibregl.MercatorCoordinate.fromLngLat([d.lng, d.lat], 0);
             g.scene.scale.setScalar(DATA.scale);
             const flats = []; g.scene.updateMatrixWorld(true);
-            { if (d.fix) shrinkIn(g.scene, d.fix); if (d.mv) moveIn(g.scene, d.mv); const B = blockedFor(d); if (d.pk) clearParks(g.scene, d.pk, d.box, false, B); if (d.clr) clearParks(g.scene, d.clr, d.box, true, B); cutObjs(g.scene, B); if (d.grass) addGrass(g.scene, d.grass, DATA.scale); if (d.ext) { extRoads(g.scene, d.ext, DATA.scale); g.scene.updateMatrixWorld(true); } try { cleanDebris(g.scene); } catch (e) { console.warn('debris', e); } const kx = 111320 * Math.cos(d.lat * Math.PI / 180); for (const h of DATA.houses) if (h.z && (h.f || h.dx) && h.d === d.d) bakedFloors(g.scene, (h.lng - d.lng) * kx, (d.lat - h.lat) * 110574, Math.max(h.f || 0, h.dx ? 1 : 0), h.id, h.dx); g.scene.updateMatrixWorld(true); }
+            { if (d.fix) shrinkIn(g.scene, d.fix); if (d.mv) moveIn(g.scene, d.mv); const B = blockedFor(d); if (d.pk) clearParks(g.scene, d.pk, d.box, false, B); if (d.clr) clearParks(g.scene, d.clr, d.box, true, B); cutObjs(g.scene, B); if (d.grass) addGrass(g.scene, d.grass, DATA.scale); if (d.ext) { extRoads(g.scene, d.ext, DATA.scale); g.scene.updateMatrixWorld(true); } if (d.civ) { addCivic(g.scene, d.civ, DATA.scale); g.scene.updateMatrixWorld(true); } try { cleanDebris(g.scene); } catch (e) { console.warn('debris', e); } const kx = 111320 * Math.cos(d.lat * Math.PI / 180); for (const h of DATA.houses) if (h.z && (h.f || h.dx) && h.d === d.d) bakedFloors(g.scene, (h.lng - d.lng) * kx, (d.lat - h.lat) * 110574, Math.max(h.f || 0, h.dx ? 1 : 0), h.id, h.dx); g.scene.updateMatrixWorld(true); }
             g.scene.traverse(x => { if (!x.isMesh) return; x.geometry.computeBoundingBox(); const bb = x.geometry.boundingBox.clone().applyMatrix4(x.matrixWorld);
               if (bb.max.y - bb.min.y < .6) flats.push([bb.max.y, (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z), x]); });
             // ground layers (grass, sand, water, walks, roads, dashes) are painted bottom-up instead of depth-tested against each other:
