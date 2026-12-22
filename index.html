@@ -128,7 +128,7 @@ body.zstate .town:not(.top){display:none}
 <div id="tw"></div>
 <script src="lib/maplibre-gl.js?v=11272005" defer></script>
 <script type="module">
-const BUILD = '12211355';
+const BUILD = '12222200';
 // 3D code loads in parallel with the map + data (not before them): the flat map shows first, houses appear when ready
 let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
 const threeReady = import('./lib/three-bundle.js?v=' + BUILD).then(m => { THREE = m; ({ GLTFLoader, MeshoptDecoder, RoomEnvironment } = m); });
@@ -438,6 +438,13 @@ function addCivic(root, civ, s) { if (!civ || !civ.length) return;
     const windows = (bw, bd, x0, z0, floors, wm, band = 1.3) => { for (let i = 0; i <= floors; i++) { const y = FH * .32 + i * FH;
         box(bw - 1.2, band, .12, wm, x0, y, z0 + bd / 2 + .06); box(bw - 1.2, band, .12, wm, x0, y, z0 - bd / 2 - .06);
         box(.12, band, bd - 1.2, wm, x0 + bw / 2 + .06, y, z0); box(.12, band, bd - 1.2, wm, x0 - bw / 2 - .06, y, z0); } };
+    // 5x7 block letters on a roof, read from the road (front) side; a space is one letter wide
+    const FONT = { S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'], C: ['01111', '10000', '10000', '10000', '10000', '10000', '01111'], H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'], O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+      B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'], U: ['10001', '10001', '10001', '10001', '10001', '10001', '01110'], T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'], A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'], N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'], D: ['11110', '10001', '10001', '10001', '10001', '10001', '11110'], M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'], ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'] };
+    const roofText = (word, maxW, maxD, y, zc, xc = 0) => { const n = word.length, cols = n * 6 - 1, px = Math.min(maxW / cols, maxD / 7), x0 = xc - cols * px / 2, white = M(0xffffff, { emissive: 0xffffff, emissiveIntensity: .25 });
+      [...word].forEach((ch, i) => FONT[ch].forEach((row, r) => { let a = -1; for (let k = 0; k <= 5; k++) { const on = row[k] === '1'; if (on && a < 0) a = k; if (!on && a >= 0) { box((k - a) * px, .12, px, white, x0 + (i * 6 + (a + k) / 2) * px, y, zc - 3.5 * px + (r + .5) * px); a = -1; } } })); };
+    const car = (x, z, col, ry = 0) => { const k = new THREE.Mesh(new THREE.BoxGeometry(.01, .01, .01), M(col)); k.position.set(x, 0, z); k.rotation.y = ry; g.add(k);
+      const b2 = (w, h, d, m, y, zz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(0, y + h / 2, zz); k.add(o); }; b2(1.8, .7, 4.2, M(col), .35); b2(1.6, .55, 2.2, M(0x9fc6dc, { roughness: .3 }), 1.05, -.2); };
     if (c.k === 'h') {
       const wall = M(0xf6f7f9), glass = M(0x7fb7e0, { roughness: .3 }), red = M(0xd93a3a, { emissive: 0xd93a3a, emissiveIntensity: .35 }), trim = M(0xc9d3dc);
       box(W - 2, .2, Math.min(9, D * .3), M(0xe2dccb), 0, .02, D / 2 - Math.min(9, D * .3) / 2 - .5);     // forecourt paving
@@ -455,16 +462,14 @@ function addCivic(root, civ, s) { if (!civ || !civ.length) return;
         box(2.3, 2.2, 5, M(0xffffff), ax, .3, az); box(2.32, .45, 5.02, red, ax, 1.2, az); box(2.1, 1.1, 1.4, M(0xffffff), ax, .3, az + 3.1); box(2, .6, .1, glass, ax, 1.3, az + 3.82); box(.8, .3, .5, M(0x2f7fbf, { emissive: 0x2f7fbf, emissiveIntensity: .6 }), ax, 2.5, az + 1.6);
         for (const [x, z] of [[-1.1, -1.6], [1.1, -1.6], [-1.1, 2.6], [1.1, 2.6]]) { const t = cyl(.42, .3, M(0x222222), ax + x, .1, az + z); t.rotation.z = Math.PI / 2; } }
       for (const [x, z] of [[-W / 2 + 2.5, D / 2 - 2.5], [W / 2 - 2.5, -D / 2 + 2.5], [-W / 2 + 2.5, -D / 2 + 2.5]]) { cyl(.25, 1.6, M(0x7a5536), x, 0, z); cyl(1.6, 2.4, M(0x3f9a4f), x, 1.5, z, 8); }
-    } else {
+    } else if (c.k === 's') {
       const wall = M(0xf2dfb0), roof = M(0xc0583a), glass = M(0x8fc3e4, { roughness: .3 }), trim = M(0xfaf3e0);
       // building along the back, playground in front (towards the road)
       const bd = Math.max(9, Math.min(14, D * .4)), bz = -D / 2 + bd / 2 + 1.5, bw = W * .78;   // one block at the back; the playground stays free in front
       box(bw, H, bd, wall, 0, 0, bz); windows(bw, bd, 0, bz, f, glass, 1.1); box(bw + .5, .5, bd + .5, roof, 0, H, bz);
       // (Day 17 fix: no L wing — it stood on the playground)
       box(4.5, 3, 1, trim, 0, 0, bz + bd / 2 + .5); box(5, .4, 1.6, roof, 0, 3, bz + bd / 2 + .6);
-      { const FONT = { S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'], C: ['01111', '10000', '10000', '10000', '10000', '10000', '01111'], H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'], O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'] };
-        const word = 'SCHOOL', px = Math.min(bw * .86 / 35, bd * .62 / 7), x0 = -35 * px / 2, white = M(0xffffff, { emissive: 0xffffff, emissiveIntensity: .25 });   // 5x7 block letters, readable from the road side
-        [...word].forEach((ch, n) => FONT[ch].forEach((row, r) => { let a = -1; for (let k = 0; k <= 5; k++) { const on = row[k] === '1'; if (on && a < 0) a = k; if (!on && a >= 0) { box((k - a) * px, .12, px, white, x0 + (n * 6 + (a + k) / 2) * px, H + .5, bz - 3.5 * px + (r + .5) * px); a = -1; } } })); }                                // porch
+      roofText('SCHOOL', bw * .86, bd * .62, H + .5, bz);
       const pz0 = bz + bd / 2 + 3, pz1 = D / 2 - 1.5, pw = W * .62, px = W * .1;
       if (pz1 - pz0 > 5) { const pd = pz1 - pz0, pc = (pz0 + pz1) / 2;
         box(pw, .18, pd, M(0xc9894f), px, .02, pc);                                   // playground (red earth)
@@ -478,6 +483,35 @@ function addCivic(root, civ, s) { if (!civ || !civ.length) return;
       // low compound wall with a gate gap at the front
       const wm = M(0xe9dcc0), T = .5, Hh = 1.4; box(W, Hh, T, wm, 0, 0, -D / 2 + .25); box(T, Hh, D, wm, -W / 2 + .25, 0, 0); box(T, Hh, D, wm, W / 2 - .25, 0, 0);
       const gap = 6, seg = (W - gap) / 2; box(seg, Hh, T, wm, -W / 2 + seg / 2, 0, D / 2 - .25); box(seg, Hh, T, wm, W / 2 - seg / 2, 0, D / 2 - .25);
+    } else if (c.k === 'b') {   // bus stand: paved apron, terminal at the back, long canopy over the platform, buses nose-in, "BUS STAND" on the roof
+      const pave = M(0xa3a8b0), wall = M(0xf4efe4), glass = M(0x8fc3e4, { roughness: .3 }), canopy = M(0x1f7a8c), post = M(0xdadfe4), busR = M(0xc8342b), busC = M(0xf2e6c8), dark = M(0x222222);
+      box(W - 1.5, .2, D - 1.5, pave, 0, .02, 0);
+      const tb = Math.min(10, D * .28), tz = -D / 2 + tb / 2 + 1.5, tw = W * .8, th = FH * (f + 1);
+      box(tw, th, tb, wall, 0, 0, tz); windows(tw, tb, 0, tz, f, glass); box(tw + .5, .5, tb + .5, canopy, 0, th, tz); roofText('BUS STAND', tw * .9, tb * .62, th + .5, tz);
+      const cz = tz + tb / 2 + 4; box(tw, .35, 7, canopy, 0, 4.4, cz); for (let x = -tw / 2 + 2; x <= tw / 2 - 2; x += 6) for (const z of [cz - 3, cz + 3]) box(.3, 4.4, .3, post, x, 0, z);
+      box(tw, .4, 4, M(0xd9d2c0), 0, .02, cz);                                       // platform
+      const nb = Math.max(2, Math.min(8, Math.floor(tw / 7))), bzc = cz + 3.5 + 6;
+      for (let i = 0; i < nb; i++) { const x = -tw / 2 + 3.5 + i * (tw - 7) / Math.max(1, nb - 1); box(.18, .22, 11, M(0xffffff), x + 3.3, .03, bzc);
+        if (i % 3 === 2) continue; box(2.6, 2.8, 11, busR, x, .45, bzc); box(2.62, .8, 9.5, busC, x, 1.6, bzc + .4); box(2.64, .7, 8.6, glass, x, 2.2, bzc + .6); box(2.3, 1, .1, glass, x, 1.8, bzc - 5.52);
+        for (const z of [-3.6, 3.6]) for (const sx of [-1.3, 1.3]) { const t = cyl(.5, .35, dark, x + sx, .1, bzc + z); t.rotation.z = Math.PI / 2; } }
+    } else if (c.k === 'm') {   // mall: glass block at the back with a red band and "MALL", parking lot in front
+      const glass = M(0x6fc3df, { roughness: .25, metalness: .2 }), wall = M(0xeef1f4), band = M(0xe85d3f), lot = M(0x777d86), ln = M(0xffffff);
+      const bd = Math.max(14, D * .45), bz = -D / 2 + bd / 2 + 1.5, bw = W * .84, mh = FH * (f + 1);
+      box(bw, mh, bd, wall, 0, 0, bz); for (let i = 0; i <= f; i++) box(bw - 1, FH * .62, .15, glass, 0, FH * .2 + i * FH, bz + bd / 2 + .08);
+      box(bw + .3, 1.6, bd + .3, band, 0, mh, bz); roofText('MALL', bw * .7, bd * .6, mh + 1.6, bz);
+      box(10, .4, 5, band, 0, 4, bz + bd / 2 + 2.5); for (const sx of [-4.5, 4.5]) box(.35, 4, .35, wall, sx, 0, bz + bd / 2 + 4.6);
+      const lz0 = bz + bd / 2 + 6, lz1 = D / 2 - 1.5; if (lz1 - lz0 > 6) { const ld = lz1 - lz0, lc = (lz0 + lz1) / 2; box(W - 3, .2, ld, lot, 0, .02, lc);
+        const cols = [0xd9534f, 0x3f7fbf, 0xf2f2f2, 0x2b2b2b, 0xf0ad4e, 0x5cb85c]; let n = 0;
+        for (let x = -W / 2 + 4; x <= W / 2 - 4; x += 3.2) { box(.15, .22, 5, ln, x - 1.6, .03, lc - ld / 4); box(.15, .22, 5, ln, x - 1.6, .03, lc + ld / 4); if ((n * 7) % 3 !== 0) car(x, lc - ld / 4, cols[n % 6]); if ((n * 5) % 4 === 1) car(x, lc + ld / 4, cols[(n + 2) % 6], Math.PI); n++; } }
+    } else if (c.k === 'p') {   // park: cross paths, ring path, fountain in the middle, trees along the edge, benches
+      const path = M(0xe2d6b5), stone = M(0xcfc8b8), water = M(0x5fb3e0, { roughness: .2 }), trunk = M(0x7a5536), leaf = M(0x3f9a4f), leaf2 = M(0x58b05a), bench = M(0x8a5a3b), flow = [M(0xe8577a), M(0xf2c14e), M(0xb57edc)];
+      box(W - 6, .2, 3, path, 0, .02, 0); box(3, .2, D - 6, path, 0, .02, 0);
+      box(W - 6, .2, 2.4, path, 0, .02, -D / 2 + 4); box(W - 6, .2, 2.4, path, 0, .02, D / 2 - 4); box(2.4, .2, D - 6, path, -W / 2 + 4, .02, 0); box(2.4, .2, D - 6, path, W / 2 - 4, .02, 0);
+      cyl(4.2, .7, stone, 0, 0, 0, 24); cyl(3.6, .72, water, 0, .02, 0, 24); cyl(.5, 2.2, stone, 0, 0, 0, 12); cyl(1.2, .3, water, 0, 2.2, 0, 12);
+      for (const [x, z] of [[-6, 0], [6, 0], [0, -6], [0, 6]]) { box(x ? .8 : 2.2, .5, x ? 2.2 : .8, bench, x * 1.05, .3, z * 1.05); }
+      for (const [x, z, k] of [[-W / 4, -D / 4, 0], [W / 4, -D / 4, 1], [-W / 4, D / 4, 2], [W / 4, D / 4, 0]]) box(Math.min(10, W / 5), .5, Math.min(6, D / 6), flow[k], x, .1, z);
+      for (let x = -W / 2 + 2; x <= W / 2 - 2; x += 7) for (const z of [-D / 2 + 1.6, D / 2 - 1.6]) { if (Math.abs(x) < 3) continue; cyl(.3, 2, trunk, x, 0, z, 6); cyl(2, 3.2, (Math.round(x) % 2) ? leaf : leaf2, x, 1.8, z, 8); }
+      for (let z = -D / 2 + 8; z <= D / 2 - 8; z += 7) for (const x of [-W / 2 + 1.6, W / 2 - 1.6]) { if (Math.abs(z) < 3) continue; cyl(.3, 2, trunk, x, 0, z, 6); cyl(2, 3.2, leaf, x, 1.8, z, 8); }
     }
   }
 }
@@ -485,12 +519,12 @@ function addCivic(root, civ, s) { if (!civ || !civ.length) return;
 // road or grass within 3 m (left over after streets/parks were reshaped), are hidden, which frees the space for houses.
 function cleanDebris(root) { root.updateMatrixWorld(true); const C = 2, G = new Map(), key = (x, z) => Math.floor(x / C) + ',' + Math.floor(z / C);
   const M = new THREE.Matrix4(), v = [0, 0, 0].map(() => new THREE.Vector3()), flatsL = [], objs = [], mergedT = [];
-  const leafy = c => (c.g > c.r * 1.15 && c.g > c.b * 1.15) || ['7a5536', '7a4a2a', '8a5a3b', '7a5a3c', '6b4a2b'].includes(c.getHexString());
+  const leafy = c => (c.g > c.r * 1.15 && c.g > c.b * 1.15) || ['7a5536', '7a4a2a', '8a5a3b', '7a5a3c', '6b4a2b', '8b6f4e', '9a8048', '6e5538', '7a5a2a'].includes(c.getHexString());   /* palm trunks and fronds too */
   root.traverse(m => { if (!m.isMesh || !m.geometry || !m.visible) return; m.geometry.computeBoundingBox(); const gb = m.geometry.boundingBox;
     const mats = m.isInstancedMesh ? [...Array(m.count).keys()].map(i => { m.getMatrixAt(i, M); return [i, M.clone().premultiply(m.matrixWorld)]; }) : [[-1, m.matrixWorld]];
     for (const [i, mw] of mats) { const b = gb.clone().applyMatrix4(mw); if (b.isEmpty() || (b.max.x - b.min.x) === 0) continue; const sz = Math.max(b.max.x - b.min.x, b.max.z - b.min.z), flat = b.max.y - b.min.y < .6 && b.max.y < 2.5;
       const thin = flat && sz <= 8 && Math.min(b.max.x - b.min.x, b.max.z - b.min.z) < 1.5;   // a lying stick / fence bit, not ground
-      if (flat && !thin) flatsL.push([m, mw]); else if (thin || (sz <= 12 && b.max.y < 14) || (sz <= 16 && b.max.y < 26 && m.material && m.material.color && leafy(m.material.color))) objs.push([m, i, b]); else if (i < 0 && b.max.y < 14 && m.material && m.material.color && leafy(m.material.color)) mergedT.push(m); } });   // Day 17: trees too: a tree on bare land outside the city (no ground, road or grass under it) is hidden
+      if (flat && !thin) flatsL.push([m, mw]); else if (thin || (sz <= 12 && b.max.y < 14) || (sz <= 16 && b.max.y < 26 && m.material && m.material.color && leafy(m.material.color))) objs.push([m, i, b]); else if (i < 0 && b.max.y < 14) mergedT.push(m); } });   // Day 17: trees too: a tree on bare land outside the city (no ground, road or grass under it) is hidden
   // ground cells from the triangles of every larger flat (ground, roads, grass, plazas, new streets)
   for (const [m, mw] of flatsL) { const p = m.geometry.attributes.position, ix = m.geometry.index, n = ix ? ix.count : p.count;
     for (let t = 0; t + 2 < n; t += 3) { for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(p, ix ? ix.getX(t + k) : t + k).applyMatrix4(mw);
